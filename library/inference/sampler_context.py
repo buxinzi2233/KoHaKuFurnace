@@ -1,0 +1,75 @@
+"""Cross-cutting conditioning side-channels for the denoise-loop runners.
+
+The standard loop in ``generation.generate_body`` and the ``--spectrum`` /
+``--spd`` runners in ``networks/`` all take the same side-channels (adapter
+routing, SMC-CFG, pooled-text override, …). ``generate_body`` builds one
+``SamplerSideChannels`` and hands it to the active runner; a new side-channel
+is one field here plus the ``from_args`` build site.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Optional
+
+import torch
+
+if TYPE_CHECKING:  # pragma: no cover
+    from library.inference.corrections.smc_cfg import SMCCFGState
+
+
+@dataclass(frozen=True)
+class SamplerSideChannels:
+    """Conditioning side-channels shared across all denoise-loop variants."""
+
+    pgraft_network: Any = None
+    lora_cutoff_step: Optional[int] = None
+    pooled_text_pos: Optional[torch.Tensor] = None
+    pooled_text_neg: Optional[torch.Tensor] = None
+    smc_cfg: "Optional[SMCCFGState]" = None
+    fsg: Any = None
+    cfgpp_lambda: Optional[float] = None
+    # --xattn_boost: cross-attn residual gain λ on the cond forward at
+    # σ ≥ xattn_boost_band, None = off. Runners must reset the gain to 1.0
+    # before any uncond forward and on loop exit, via
+    # library.inference.adapters.set_xattn_boost_state.
+    xattn_boost: Optional[float] = None
+    xattn_boost_band: float = 0.85
+    xattn_boost_renorm: str = "img"
+    xattn_boost_renorm_frac: float = 0.5
+    # --traj_stats: runners call ``record(i, sigma, latents, noise_pred, uncond)``
+    # after the CFG combine, before the sampler step; generate_body flushes.
+    traj_stats: Any = None
+
+    @classmethod
+    def from_args(
+        cls,
+        args,
+        *,
+        pgraft_network: Any = None,
+        lora_cutoff_step: Optional[int] = None,
+        pooled_text_pos: Optional[torch.Tensor] = None,
+        pooled_text_neg: Optional[torch.Tensor] = None,
+        smc_cfg: "Optional[SMCCFGState]" = None,
+        fsg: Any = None,
+        cfgpp_lambda: Optional[float] = None,
+        traj_stats: Any = None,
+    ) -> "SamplerSideChannels":
+        """Build from parsed CLI ``args`` plus ``generate_body``'s runtime objects."""
+        _boost = float(getattr(args, "xattn_boost", 1.0) or 1.0)
+        return cls(
+            xattn_boost=_boost if _boost != 1.0 else None,
+            xattn_boost_band=float(getattr(args, "xattn_boost_band", 0.85)),
+            xattn_boost_renorm=str(getattr(args, "xattn_boost_renorm", "img")),
+            xattn_boost_renorm_frac=float(
+                getattr(args, "xattn_boost_renorm_frac", 0.5)
+            ),
+            pgraft_network=pgraft_network,
+            lora_cutoff_step=lora_cutoff_step,
+            pooled_text_pos=pooled_text_pos,
+            pooled_text_neg=pooled_text_neg,
+            smc_cfg=smc_cfg,
+            fsg=fsg,
+            cfgpp_lambda=cfgpp_lambda,
+            traj_stats=traj_stats,
+        )

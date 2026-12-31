@@ -1,0 +1,110 @@
+pretrained_model_name_or_path = "models/diffusion_models/anima-base-v1.0.safetensors"
+qwen3 = "models/text_encoders/qwen_3_06b_base.safetensors"
+vae = "models/vae/qwen_image_vae.safetensors"
+# CJK vocab pack (JA / KO / ZH tag rows on the T5 side of the LLM adapter; see
+# docs/anima/methods/cjk_vocab_pack.md). On by default since v2: `make download-models`
+# installs it, and the loader fetches this default itself if it is missing.
+# Path prefix of the .safetensors/.json pair; "" = off (stock tokenizer).
+# EN-only captions and prompts are unaffected either way. Changing
+# or disabling it changes every TE cache with CJK captions: re-run
+# `make preprocess-te ARGS="--only te"` afterwards.
+vocab_pack = "models/vocab_packs/anima_cjk_vocab_pack_jp_v2"
+
+output_dir = "output/ckpt"
+output_name = "anima_lora"
+logging_dir = "output/logs"
+training_comment = ""
+log_with = "tensorboard"
+
+network_module = "networks.lora_anima"
+network_train_unet_only = true
+
+resized_image_dir = "post_image_dataset/resized"
+lora_cache_dir = "post_image_dataset/lora"
+# The third dir of the set, `mask_dir` (where `make mask` writes and training
+# looks masks up), lives in configs/preprocess.toml instead — THIS file is
+# overwritten on `make update` and preprocess.toml is not, so a relocated mask
+# root survives there. Setting `mask_dir` here still works and wins over
+# preprocess.toml (normal chain order), but an update will drop it.
+
+sample_ratio = 1.0
+artists_shard = ""
+
+optimizer_type = "AdamW"
+lr_scheduler = "cosine"
+lr_warmup_steps = 0.05
+
+timestep_sampling = "sigmoid"
+sigmoid_bias = 0.0
+discrete_flow_shift = 1.0
+
+gradient_checkpointing = false
+unsloth_offload_checkpointing = false
+
+use_vae_cache = true
+use_text_cache = true
+skip_cache_check = true
+vae_chunk_size = 64
+vae_disable_cache = true
+# v2: masks are opt-in. `make mask` writes the tree, this key makes training
+# read it — the pair turns masking on; a mask dir left on disk alone does not.
+masked_loss = false
+torch_compile = true
+attn_mode = "flash"
+compile_dynamic_seq = true
+activation_memory_budget = 0.99
+# int8 GEMMs on the frozen DiT's large linears: off | fwd | full | stream;
+# docs/anima/optimizations/int8.md.
+int8 = "off"
+# Residual stream precision: bf16 | fp32. docs/anima/optimizations/fp32_stream.md.
+stream = "fp32"
+# Block linears and FlashAttention's output: fp16 | bf16. fp16 trains on the blocks generation runs,
+# with the LoRA gradient nearer fp32's, at the same step within about 1 % and 0.5 GB less than bf16;
+# trained LoRAs read level in a blind A/B. fp16 needs stream = "fp32" and our FlashAttention wheel; elsewhere
+# the blocks run in bf16. docs/anima/experimental/fp16_training.md.
+block_dtype = "fp16"
+# VAE-calibrated loss, for whoever wants it: a loss weight of 0.3 on the latent's four palette / light
+# directions at sigma >= 0.5, kept for the run ("constant") or rising to 1.0, the plain loss, by its
+# last step ("cosine"). Blind A/B read level with the plain loss, so it is off by default (1.0).
+# docs/anima/experimental/vae_calibrated_loss.md.
+# palette_loss_weight = 0.3
+# palette_loss_schedule = "cosine"
+log_every_n_steps=2
+dataloader_pin_memory = true
+persistent_data_loader_workers= true
+use_cmmd = false
+channel_scaling_alpha = 0.5
+gradient_accumulation_steps=1
+train_adaln = true
+adaln_rank = 16
+# Also the adaln down-projections (at adaln_rank, needs train_adaln) and final_layer.linear
+# (rank min(network_dim, 64)): the two groups an official turbo release also moves.
+# docs/anima/methods/adaln.md.
+train_adaln_down = false
+train_final = false
+
+sigma_lowres = false
+sigma_lowres_route = "1024:896"
+sigma_lowres_threshold = 0.5
+sigma_lowres_span = "late:0.75"
+sigma_lowres_route2 = "1024:768"
+sigma_lowres_threshold2 = 0.65
+sigma_lowres_threshold2_max = 0.95
+sigma_lowres_span2 = "late:0.75"
+
+use_repa = false
+
+[general]
+[[datasets]]
+batch_size = 1
+
+validation_split_num = 0
+validation_seed = 42
+
+repeat_by_folder_name = false
+
+  [[datasets.subsets]]
+  image_dir = '{resized_image_dir}'
+  cache_dir = '{lora_cache_dir}'
+  num_repeats = 1
+  recursive = true

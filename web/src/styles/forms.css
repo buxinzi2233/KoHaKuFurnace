@@ -1,0 +1,123 @@
+/* Source view for TOML files and JSON request snapshots. */
+.wb-toml-editor {
+  width: 100%;
+  min-height: 440px;
+  padding: 12px 14px;
+  border: 1px solid var(--kg-line-strong);
+  border-radius: var(--kg-radius-control);
+  background: var(--kg-code);
+  color: var(--kg-text);
+  font-family: var(--kg-font-mono);
+  font-size: var(--kg-fs-code);
+  line-height: 1.55;
+  tab-size: 2;
+  resize: vertical;
+}
+.wb-toml-editor:focus {
+  outline: none;
+  border-color: var(--kg-mark-iolite);
+  box-shadow: 0 0 0 1px var(--kg-mark-iolite);
+}
+.wb-toml-editor[aria-invalid="true"] {
+  border-color: var(--kg-mark-coral);
+  box-shadow: 0 0 0 1px var(--kg-mark-coral);
+}
+
+/* Official Kohaku Gems reverse-rounded tabs fused seamlessly onto card surface. */
+.wb-scroll:has(> .kg-page > .wb-editor),
+.wb-scroll:has(.wb-editor) {
+  container: editor / size;
+  scroll-padding-block-start: 4rem;
+}
+.kg-card.flush.wb-editor { overflow: clip; }
+.wb-editor-toolbar.kg-head.fused {
+  padding-inline: 0 var(--kg-space-4);
+  gap: var(--kg-space-2);
+  background: var(--kg-chrome);
+}
+.wb-editor-toolbar.kg-head.fused > .kg-tabs {
+  padding-inline: var(--kg-space-3);
+}
+.wb-editor-toolbar .kg-box { width: min(34%, 22rem); }
+.wb-editor-toolbar .wb-hints { flex: none; }
+.wb-editor-toolbar .wb-hints[aria-pressed="true"] { color: var(--kg-ink-iolite); }
+@container editor (min-height: 28rem) {
+  .wb-editor-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+}
+.wb-editor-notice {
+  color: var(--kg-ink-amber);
+}
+.wb-source, section.wb-field-group { padding: var(--kg-space-4); }
+.wb-source > header { margin-bottom: var(--kg-space-3); }
+.wb-source > header h3 { font-size: var(--kg-fs-code); overflow-wrap: anywhere; }
+.wb-field-group > header {
+  display: flex;
+  align-items: center;
+  min-height: var(--kg-control-small);
+  margin-bottom: var(--kg-space-2);
+}
+.wb-field-group h3 { font-size: var(--kg-fs-body); font-weight: 600; }
+.wb-field-group > .kg-form + div { margin-top: var(--kg-space-3); }
+.wb-field .wb-tiers { align-items: center; min-height: var(--kg-control); }
+.wb-field .wb-tier-custom {
+  width: 5.5rem;
+  height: var(--kg-control-small);
+  min-height: var(--kg-control-small);
+  padding-inline: var(--kg-space-2);
+}
+.wb-field-group + section.wb-field-group { border-top: 1px solid var(--kg-line); }
+.wb-editor > .wb-editor-toolbar + details.kg-fold { border-top: 0; }
+.wb-methods .wb-method-family { padding: 2px; min-height: var(--kg-control-small); }
+.wb-methods .wb-method-family > button { min-height: calc(var(--kg-control-small) - 6px); padding: 0 10px; font-size: var(--kg-fs-caption); }
+
+/* Keep error lines visible even when optional hints are hidden. */
+.wb-editor:not(.with-hints) .wb-field > .hint:not(.wrong) { display: none; }
+.wb-editor .wb-field > .name { align-items: baseline; }
+.wb-editor .wb-field .wb-field-help { align-self: center; }
+.wb-editor .wb-field > .name > .kg-badge { align-self: center; }
+.wb-editor .kg-form.two { row-gap: var(--kg-space-3); }
+
+.kg-card:not(.kg-stack) > header:has(+ .kg-form) { margin-bottom: var(--kg-space-3); }
+.kg-card.flush > .kg-fold > summary { min-height: 48px; }
+.kg-form.two { gap: var(--kg-space-4) var(--kg-space-6); }
+.kg-field > .name {
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.wb-field > .name { min-height: var(--kg-control-small); }
+.wb-field .wb-field-help { color: var(--kg-muted); }
+.wb-field .wb-field-help:hover { color: var(--kg-ink-iolite); }
+.wb-field textarea.kg-input { align-self: stretch; }
+.wb-field .kg-badge { font-size: var(--kg-fs-micro); padding: 0 6px; }
+.wb-field > .kg-check { align-items: center; min-height: var(--kg-control); }
+.wb-field-json { max-height: 12rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+code.wb-field-key {
+  color: var(--kg-muted);
+  background: none;
+  padding: 0;
+  font: 400 var(--kg-fs-micro)/1.45 var(--kg-font-mono);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .kg-form.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kg-form.two:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  @supports (grid-template-rows: subgrid) {
+    .kg-form.two > .wb-field:not(.all) {
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+      row-gap: var(--kg-space-1);
+      align-items: start;
+    }
+    .kg-form.two > .wb-field > .name { align-self: end; }
+  }
+}
+@supports (grid-template-rows: subgrid) {
+  .wb-editor:not(.with-hints) .kg-form.two > .wb-field:not(.all):not(:has(> .wrong)) { grid-row: span 2; }
+}

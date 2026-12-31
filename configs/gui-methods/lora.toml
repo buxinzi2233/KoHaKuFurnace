@@ -1,0 +1,34 @@
+network_dim = 32
+network_alpha = 128
+learning_rate = 5e-5
+lr_scheduler = "constant_with_warmup"
+gradient_accumulation_steps = 2
+clip_mode = "median"
+clip_k = 2
+clip_per_micro = true
+clip_sigma_bands = "0.2,0.4,0.6,0.8"
+ema_window = 0.1
+max_train_epochs = 8
+save_every_n_epochs = 2
+checkpointing_epochs = 2
+use_shuffled_caption_variants = true
+cache_llm_adapter_outputs = true
+caption_dropout_rate = 0.1
+output_name = "anima"
+blocks_to_swap = 0
+use_cmmd = false
+use_repa = false
+repa_mode = "relational"
+repa_weight = 0.05
+repa_layer = 8
+repa_encoder = "pe_spatial"
+
+[variant]
+family = "lora"
+label = "LoRA"
+description = "Plain classic LoRA — simplest baseline."
+order = 10
+target_res = [ 896, 1024,]
+
+[variant.stages.resize]
+target_res = [ 896, 1024,]

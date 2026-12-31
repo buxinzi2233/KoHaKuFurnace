@@ -1,0 +1,210 @@
+/* Kohaku Gems restrained motion layer: GPU-composited micro-interactions using official
+   timing tokens (--kg-time-hover, --kg-time-enter, --kg-time-sheet, --kg-ease-sheet).
+   Automatically suppressed under prefers-reduced-motion and .wb-theme-snap. */
+
+@keyframes wb-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes wb-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wb-bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Calm page arrival without blocking KeepAlive or creating a persistent transform context. */
+.wb-scroll > .kg-page,
+.wb-scroll > .wb-guide {
+  animation: wb-page-in 0.18s var(--kg-ease-sheet);
+}
+
+/* Tactile hover & press transitions across interactive Kohaku Gems primitives. */
+.kg-btn {
+  transition:
+    background-color var(--kg-time-hover) ease,
+    border-color var(--kg-time-hover) ease,
+    color var(--kg-time-hover) ease,
+    box-shadow var(--kg-time-hover) ease,
+    transform 0.09s ease;
+}
+.kg-btn:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+.kg-nav,
+.kg-tab,
+.kg-seg > *,
+.kg-item.press,
+a.kg-item,
+button.kg-item,
+.kg-select,
+.kg-pick {
+  transition:
+    background-color var(--kg-time-hover) ease,
+    border-color var(--kg-time-hover) ease,
+    color var(--kg-time-hover) ease,
+    box-shadow var(--kg-time-hover) ease;
+}
+
+.kg-choice {
+  transition:
+    background-color var(--kg-time-hover) ease,
+    border-color var(--kg-time-hover) ease,
+    color var(--kg-time-hover) ease,
+    transform 0.09s ease;
+}
+.kg-choice:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+/* Smooth chevron rotation & progressive height disclosure for <details class="kg-fold">. */
+.kg-fold > summary::after,
+.kg-tool > summary::after,
+.kg-tree summary.kg-node::before {
+  transition: transform var(--kg-time-hover) var(--kg-ease-sheet);
+}
+
+@supports (interpolate-size: allow-keywords) {
+  details.kg-fold {
+    interpolate-size: allow-keywords;
+  }
+  details.kg-fold::details-content {
+    opacity: 0;
+    block-size: 0;
+    overflow: clip;
+    transition:
+      opacity var(--kg-time-enter) ease,
+      block-size var(--kg-time-enter) var(--kg-ease-sheet),
+      content-visibility var(--kg-time-enter) allow-discrete;
+  }
+  details.kg-fold[open]::details-content {
+    opacity: 1;
+    block-size: auto;
+  }
+}
+
+/* Smooth native <dialog> entrance + backdrop fade (progressive via @starting-style). */
+dialog.kg-dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--kg-time-enter) var(--kg-ease-sheet),
+    transform var(--kg-time-enter) var(--kg-ease-sheet);
+}
+dialog.kg-dialog::backdrop,
+dialog.kg-sheet::backdrop {
+  opacity: 1;
+  transition: opacity var(--kg-time-enter) ease;
+}
+
+@starting-style {
+  dialog.kg-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  dialog.kg-dialog[open]::backdrop,
+  dialog.kg-sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Smooth telemetry meters, progress bars, and distribution bars. */
+.kg-progress:not(.unknown),
+.kg-meter > i {
+  transition: background-size var(--kg-time-sheet) var(--kg-ease-sheet);
+}
+.kg-bars > i {
+  transform-origin: left center;
+  animation: wb-bar-grow var(--kg-time-sheet) var(--kg-ease-sheet);
+}
+
+/* Gallery thumbnail subtle lift & content-visibility rendering containment. */
+.wb-thumb {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px 190px;
+  overflow: hidden;
+  transition:
+    border-color var(--kg-time-hover) ease,
+    transform var(--kg-time-hover) var(--kg-ease-sheet),
+    box-shadow var(--kg-time-hover) ease;
+}
+.wb-thumb:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--kg-shadow-card);
+}
+.wb-thumb img {
+  transition: transform var(--kg-time-sheet) var(--kg-ease-sheet);
+}
+.wb-thumb:hover img {
+  transform: scale(1.02);
+}
+
+/* Vue <Transition> hooks for floating panels, menus, toasts, and tab panels. */
+.wb-float-enter-active {
+  transition:
+    opacity var(--kg-time-enter) var(--kg-ease-sheet),
+    transform var(--kg-time-enter) var(--kg-ease-sheet);
+}
+.wb-float-leave-active {
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease;
+}
+.wb-float-enter-from,
+.wb-float-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+}
+
+.wb-menu-enter-active {
+  transition:
+    opacity 0.14s var(--kg-ease-sheet),
+    transform 0.14s var(--kg-ease-sheet);
+}
+.wb-menu-leave-active {
+  transition:
+    opacity 0.1s ease,
+    transform 0.1s ease;
+}
+.wb-menu-enter-from,
+.wb-menu-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+}
+
+.wb-toast-enter-active {
+  transition:
+    opacity var(--kg-time-enter) var(--kg-ease-sheet),
+    transform var(--kg-time-enter) var(--kg-ease-sheet);
+}
+.wb-toast-leave-active {
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+.wb-toast-enter-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+}
+.wb-toast-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+}
+.wb-toast-move {
+  transition: transform var(--kg-time-enter) var(--kg-ease-sheet);
+}
+
+.wb-tab-panel {
+  animation: wb-fade-in 0.14s ease;
+}

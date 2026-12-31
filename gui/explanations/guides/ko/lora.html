@@ -1,0 +1,4 @@
+<h3>LoRA</h3>
+<p>클래식 저랭크 적응. 기존 가중치 레이어에 작은 학습 가능한 행렬(down &times; up)을 추가.<br>
+<code>y = x + (x @ down @ up) &times; scale &times; multiplier</code><br>
+간단하고 효과적이며, 대부분의 파인튜닝에 기본 선택. 베이스 DiT에 완전히 베이킹 가능. 저VRAM 환경에서는 상단 <b>하드웨어 프리셋</b>에서 저VRAM 프로필을 선택하세요.</p>

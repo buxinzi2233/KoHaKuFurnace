@@ -1,0 +1,932 @@
+import argparse
+import gc
+import math
+import os
+import time
+from typing import Optional
+
+import numpy as np
+import torch
+from accelerate import Accelerator
+from tqdm import tqdm
+from PIL import Image
+
+from library.runtime.device import clean_memory_on_device, synchronize_device
+from library import train_util
+from library.datasets.buckets import snap_sample_size
+from library.anima import models as anima_models
+from library.anima.stream import latent_dtype
+from library.models import qwen_vae as qwen_image_autoencoder_kl
+
+from library.log import setup_logging
+
+setup_logging()
+import logging  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
+
+# Re-exported from anime_tools.captions.shuffle for trainer callers.
+from anime_tools.captions.shuffle import (  # noqa: E402,F401
+    NO_ARTIST_SENTINEL,
+    anima_smart_shuffle_caption,
+    find_anima_prefix_end,
+    strip_no_artist_sentinel,
+)
+
+
+def add_anima_training_arguments(parser: argparse.ArgumentParser):
+    """Add Anima-specific training arguments to the parser."""
+    parser.add_argument(
+        "--vocab_pack",
+        "--ext_pack",  # legacy alias
+        dest="vocab_pack",
+        type=str,
+        default=None,
+        help="CJK vocab pack prefix (path without .safetensors/.json; '' = off). "
+        "Same key as configs/base.toml `vocab_pack`. Routes the T5 stream of "
+        "inline TE caching + sample prompts through the pack, hooks its rows onto "
+        "the DiT's llm_adapter for sampling (library.anima.vocab_pack). Training "
+        "steps read only the cached embeddings.",
+    )
+    parser.add_argument(
+        "--qwen3",
+        type=str,
+        default=None,
+        help="Path to Qwen3-0.6B model (safetensors file or directory)",
+    )
+    parser.add_argument(
+        "--pooled_text_proj",
+        type=str,
+        default=None,
+        help="Path to distilled pooled_text_proj weights (mod-guidance adapter). "
+        "When set, the projection is loaded frozen so every training forward runs "
+        "with the pooled-text t-embedding injection active (mod-aware training) — "
+        "adaln LoRAs then train against the operating point mod-guidance perturbs "
+        "at inference. Same flag name as inference.py.",
+    )
+    parser.add_argument(
+        "--t5_tokenizer_path",
+        type=str,
+        default=None,
+        help="Path to T5 tokenizer directory. If None, uses bundled library/anima/configs/t5_old/",
+    )
+    parser.add_argument(
+        "--qwen3_max_token_length",
+        type=int,
+        default=512,
+        help="Maximum token length for Qwen3 tokenizer (default: 512)",
+    )
+    parser.add_argument(
+        "--t5_max_token_length",
+        type=int,
+        default=512,
+        help="Maximum token length for T5 tokenizer (default: 512)",
+    )
+    parser.add_argument(
+        "--cache_llm_adapter_outputs",
+        action="store_true",
+        help="Cache LLM adapter outputs (cross-attention embeddings) in the text encoder cache and skip running the adapter during training. "
+        "Requires --cache_text_encoder_outputs. Incompatible with LoRA training for the LLM adapter.",
+    )
+    parser.add_argument(
+        "--use_easycontrol",
+        action="store_true",
+        help="Enable EasyControl image conditioning (extended self-attn KV with "
+        "VAE-encoded reference). Requires the network module to expose set_cond_tokens "
+        "(e.g. networks.methods.easycontrol). The cond input is the clean VAE latent of "
+        "the reference image; for ref==target training (Phase 1) this reuses the "
+        "existing VAE-cache output — no new sidecar required.",
+    )
+    parser.add_argument(
+        "--easycontrol_drop_p",
+        type=float,
+        default=0.1,
+        help="EasyControl image-conditioning dropout probability per batch (CFG dropout "
+        "for image branch). Independent of text-side caption_dropout_rate; default 0.1.",
+    )
+    parser.add_argument(
+        "--easycontrol_cond_noise_max",
+        type=float,
+        default=0.0,
+        help="Per-step training-only additive Gaussian noise on the cond latent before "
+        "set_cond. Sampled per-sample as sigma ~ U(0, this) and applied as "
+        "cond + sigma * eps. 0.0 disables (default = current ref==target behavior). "
+        "Use a small positive value (e.g. 0.3-0.7) to weaken cond's blueprint "
+        "dominance and force text to carry the high-frequency residual; sigma=0 "
+        "stays in the training distribution so clean-cond inference still works.",
+    )
+    parser.add_argument(
+        "--use_shuffled_caption_variants",
+        action="store_true",
+        help="Consume preprocessed caption-shuffle variants from the text-encoder cache "
+        "(written by `cache_text_embeddings.py --caption_shuffle_variants N`). When the "
+        "cache file has a `num_variants` tensor, a random variant is drawn per sample. "
+        "Falls back to single-variant silently if the cache has no variants. Inline "
+        "multi-variant generation at training time is no longer supported — preprocess "
+        "the variants first.",
+    )
+    parser.add_argument(
+        "--use_shuffled_caption_variants_only",
+        action="store_true",
+        help="Like --use_shuffled_caption_variants but never draw the pristine v0 "
+        "variant — sample uniformly over the shuffled+tag-dropped v1..v{N-1} only. "
+        "Use when v0 (the full, unshuffled caption) should be excluded from training, "
+        "e.g. colorize wants every step to see a partial color spec. Implies "
+        "--use_shuffled_caption_variants; no-op on single-variant caches.",
+    )
+    parser.add_argument(
+        "--use_randomized_caption_variants",
+        action="store_true",
+        help="Lexinvariant tag regularization (arXiv:2305.16349): consume the "
+        "identity-randomized r-family from the TE cache (written by "
+        "`cache_text_embeddings.py --caption_tag_randomize_rate p`). Samples v0 "
+        "(pristine) 20%% / r1..r{N-1} (tags' identities erased) 80%%, instead of the "
+        "shuffled v-family. One cache holds both families, so this is an A/B toggle "
+        "against --use_shuffled_caption_variants. Falls back to the v-family (warns "
+        "once) if the cache has no r-family. Implies --use_shuffled_caption_variants.",
+    )
+    parser.add_argument(
+        "--use_randomized_caption_variants_only",
+        action="store_true",
+        help="Like --use_randomized_caption_variants but never draw the pristine v0 "
+        "— sample uniformly over the identity-randomized r1..r{N-1} only. Implies "
+        "--use_randomized_caption_variants; no-op on caches without an r-family.",
+    )
+    parser.add_argument(
+        "--artist_filter",
+        type=str,
+        default=None,
+        help="If set, only train on images whose caption contains the `@<artist>` tag. "
+        "Pass with or without the leading `@` (e.g. `--artist_filter sincos`). "
+        "Output is redirected to output/ckpt-artist/<output_name>_<artist>.safetensors.",
+    )
+    parser.add_argument(
+        "--discrete_flow_shift",
+        type=float,
+        default=1.0,
+        help="Timestep distribution shift for rectified flow training (default: 1.0)",
+    )
+    parser.add_argument(
+        "--timestep_sampling",
+        type=str,
+        default="sigmoid",
+        choices=["sigma", "uniform", "sigmoid", "shift", "flux_shift"],
+        help="Timestep sampling method (default: sigmoid (logit normal))",
+    )
+    parser.add_argument(
+        "--sigmoid_scale",
+        type=float,
+        default=1.0,
+        help="Scale factor for sigmoid (logit_normal) timestep sampling (default: 1.0)",
+    )
+    parser.add_argument(
+        "--sigmoid_bias",
+        type=float,
+        default=0.0,
+        help="Logit-space mean shift for sigmoid/shift/flux_shift sampling: "
+        "sigmoid(sigmoid_scale*randn + sigmoid_bias). >0 skews mass toward high σ "
+        "(structure regime), <0 toward low σ. 0.0 (default) = unbiased logit-normal.",
+    )
+    parser.add_argument(
+        "--lora_fp32_accumulation",
+        action="store_true",
+        help="[DEPRECATED, no-op] fp32 accumulation is now unconditional in "
+        "LoRA/Hydra bottleneck matmuls. Flag accepted for one release "
+        "cycle; will be removed.",
+    )
+    parser.add_argument(
+        "--attn_mode",
+        choices=[
+            "torch",
+            "flash",
+            # "flash4",  # not supported yet (flash-attention-sm120 disabled)
+            "sageattn",
+            "flex",
+            "sdpa",
+        ],  # "sdpa" is for backward compatibility
+        default=None,
+        help="Attention implementation to use. Default is None (torch). sageattn does not support training (inference only). This option overrides --sdpa."
+        "",
+    )
+    parser.add_argument(
+        "--attn_softmax_scale",
+        type=float,
+        default=None,
+        help="Custom softmax scale for attention (default: 1/sqrt(head_dim)). Larger values sharpen attention and improve bf16 precision."
+        " For head_dim=128, default is ~0.088. Try 0.1-0.15 for better low-precision stability.",
+    )
+    parser.add_argument(
+        "--vae_chunk_size",
+        type=int,
+        default=None,
+        help="Spatial chunk size for VAE encoding/decoding to reduce memory usage. Must be even number. If not specified, chunking is disabled (official behavior)."
+        + "",
+    )
+    parser.add_argument(
+        "--vae_disable_cache",
+        action="store_true",
+        help="Disable internal VAE caching mechanism to reduce memory usage. Encoding / decoding will also be faster, but this differs from official behavior."
+        + "",
+    )
+
+    parser.add_argument(
+        "--ema_window",
+        type=float,
+        default=0.1,
+        help="EMA of the adapter weights, its span as a fraction of the run's optimizer "
+        "updates: decay 1 - 1/(ema_window x updates), so 0.1 is 0.988 at 848 updates. "
+        "Starts at the end of lr warmup (fp32 shadow). Step / epoch / final saves write "
+        "the EMA in place of the live weights (ema_save_raw keeps those too). 0 = off "
+        "(set by private blind A/Bs)",
+    )
+    parser.add_argument(
+        "--ema_save_raw",
+        action="store_true",
+        help="with ema_window, also write the final live weights to "
+        "<output_dir>/<output_name>/<output_name>-raw",
+    )
+    parser.add_argument(
+        "--ema_extra",
+        type=str,
+        default="",
+        help="more EMA spans tracked beside ema_window, comma-separated fractions "
+        "(e.g. 0.05,0.3); each final EMA goes to "
+        "<output_dir>/<output_name>/<output_name>-ema<span>",
+    )
+    parser.add_argument(
+        "--ema_card",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="keep the EMA shadows on the card instead of copying the adapter to "
+        "pinned host buffers every update (--no-ema_card)",
+    )
+
+    # The liveness audit is always on (ERROR log with a `LIVENESS:` prefix);
+    # this flag escalates it to a hard abort.
+    parser.add_argument(
+        "--liveness_strict",
+        action="store_true",
+        help="Escalate the LIVENESS audit from ERROR log to hard abort: if a "
+        "configured-ON aux loss has consumed its aux input on 0 train batches "
+        "by the step-25 early check (or by run end), raise instead of training "
+        "on as a silent baseline. Partial coverage only warns either way.",
+    )
+
+
+# E[w] = 1 normalizers for the min_snr scheme, keyed by (gamma, density). Mean-1
+# normalization keeps a reweighting arm from doubling as an LR change.
+_MIN_SNR_NORM_CACHE: dict[tuple, float] = {}
+
+
+def min_snr_weighting(sigmas: torch.Tensor, gamma: float) -> torch.Tensor:
+    """Min-SNR-γ in its v-prediction form, ``min(SNR, γ) / (SNR + 1)``.
+
+    Rectified flow regresses ``ε - x`` (a velocity), so the v-pred form is the
+    right analog: with ``SNR(σ) = ((1-σ)/σ)²`` the weight peaks where ``SNR = γ``
+    (σ ≈ 0.31 at γ=5) and rolls off toward both ends. The high-σ roll-off is the
+    point: σ>0.5 samples carry 4–10× the gradient noise of low-σ ones for
+    comparable signal (``bench/grad_init/README.md``).
+    """
+    snr = ((1.0 - sigmas) / sigmas.clamp_min(1e-4)) ** 2
+    return snr.clamp_max(gamma) / (snr + 1.0)
+
+
+def min_snr_normalizer(
+    gamma: float,
+    *,
+    timestep_sampling: str = "sigmoid",
+    sigmoid_scale: float = 1.0,
+    sigmoid_bias: float = 0.0,
+    n: int = 1 << 20,
+) -> float:
+    """``E[w]`` of :func:`min_snr_weighting` under the configured σ density.
+
+    Monte-Carlo with a fixed seed (so paired ``--deterministic`` arms get the
+    identical constant) over the trainer's own draw: logit-normal for
+    ``timestep_sampling="sigmoid"``, uniform otherwise — the modes that need the
+    scheduler grid fall back to uniform, which is within a few percent.
+    """
+    key = (round(float(gamma), 6), timestep_sampling, sigmoid_scale, sigmoid_bias, n)
+    hit = _MIN_SNR_NORM_CACHE.get(key)
+    if hit is not None:
+        return hit
+    gen = torch.Generator(device="cpu").manual_seed(0x5EED)
+    if timestep_sampling == "sigmoid":
+        sig = torch.sigmoid(
+            sigmoid_scale * torch.randn((n,), generator=gen) + sigmoid_bias
+        )
+    else:
+        sig = torch.rand((n,), generator=gen)
+    mean = float(min_snr_weighting(sig, float(gamma)).mean())
+    _MIN_SNR_NORM_CACHE[key] = mean
+    return mean
+
+
+def compute_loss_weighting_for_anima(
+    weighting_scheme: str, sigmas: torch.Tensor, args=None
+) -> torch.Tensor:
+    """Loss weighting for Anima training: the SD3 schemes plus ``min_snr`` (the
+    v-pred Min-SNR-γ form, mean-1 normalized over the run's σ density). ``args``
+    supplies ``min_snr_gamma`` and the density knobs; only ``min_snr`` needs it.
+    """
+    if weighting_scheme == "sigma_sqrt":
+        weighting = (sigmas**-2.0).float()
+    elif weighting_scheme == "cosmap":
+        bot = 1 - 2 * sigmas + 2 * sigmas**2
+        weighting = 2 / (math.pi * bot)
+    elif weighting_scheme == "min_snr":
+        gamma = float(getattr(args, "min_snr_gamma", 5.0) or 5.0)
+        weighting = min_snr_weighting(sigmas.float(), gamma)
+        norm = min_snr_normalizer(
+            gamma,
+            timestep_sampling=str(getattr(args, "timestep_sampling", "sigmoid")),
+            sigmoid_scale=float(getattr(args, "sigmoid_scale", 1.0) or 1.0),
+            sigmoid_bias=float(getattr(args, "sigmoid_bias", 0.0) or 0.0),
+        )
+        weighting = weighting / max(norm, 1e-8)
+    elif weighting_scheme == "none" or weighting_scheme is None:
+        weighting = torch.ones_like(sigmas)
+    else:
+        weighting = torch.ones_like(sigmas)
+    return weighting
+
+
+def do_sample(
+    height: int,
+    width: int,
+    seed: Optional[int],
+    dit: anima_models.Anima,
+    crossattn_emb: torch.Tensor,
+    steps: int,
+    dtype: torch.dtype,
+    device: torch.device,
+    guidance_scale: float = 1.0,
+    flow_shift: float = 3.0,
+    neg_crossattn_emb: Optional[torch.Tensor] = None,
+    show_progress: bool = True,
+) -> torch.Tensor:
+    """Generate a sample using Euler discrete sampling for rectified flow.
+
+    Args:
+        height, width: Output image dimensions
+        seed: Random seed (None for random)
+        dit: Anima model
+        crossattn_emb: Cross-attention embeddings (B, N, D)
+        steps: Number of sampling steps
+        dtype: Compute dtype
+        device: Compute device
+        guidance_scale: CFG scale (1.0 = no guidance)
+        flow_shift: Flow shift parameter for rectified flow
+        neg_crossattn_emb: Negative cross-attention embeddings for CFG
+
+    Returns:
+        Denoised latents
+    """
+    # 5D latent (1, 16, T=1, H/8, W/8) — singleton temporal axis at dim 2.
+    latent_h = height // 8
+    latent_w = width // 8
+    latent = torch.zeros(1, 16, 1, latent_h, latent_w, device=device, dtype=dtype)
+
+    if seed is not None:
+        generator = torch.manual_seed(seed)
+    else:
+        generator = None
+    noise = (
+        torch.randn(
+            latent.size(), dtype=torch.float32, generator=generator, device="cpu"
+        )
+        .to(dtype)
+        .to(device)
+    )
+
+    sigmas = torch.linspace(1.0, 0.0, steps + 1, device=device, dtype=dtype)
+    flow_shift = float(flow_shift)
+    if flow_shift != 1.0:
+        sigmas = (sigmas * flow_shift) / (1 + (flow_shift - 1) * sigmas)
+
+    x = noise.clone()
+
+    # Padding mask (zeros = no padding) — resized in prepare_embedded_sequence to match latent dims
+    padding_mask = torch.zeros(1, 1, latent_h, latent_w, dtype=dtype, device=device)
+
+    use_cfg = guidance_scale > 1.0 and neg_crossattn_emb is not None
+
+    for i in tqdm(range(steps), desc="Sampling", disable=not show_progress):
+        sigma = sigmas[i]
+        t = sigma.unsqueeze(0)
+
+        if use_cfg:
+            # CFG: two separate passes to reduce memory usage
+            pos_out = dit(x, t, crossattn_emb, padding_mask=padding_mask)
+            pos_out = pos_out.float()
+            neg_out = dit(x, t, neg_crossattn_emb, padding_mask=padding_mask)
+            neg_out = neg_out.float()
+
+            model_output = neg_out + guidance_scale * (pos_out - neg_out)
+        else:
+            model_output = dit(x, t, crossattn_emb, padding_mask=padding_mask)
+            model_output = model_output.float()
+
+        # Euler step: x_{t-1} = x_t - (sigma_t - sigma_{t-1}) * model_output
+        dt = sigmas[i + 1] - sigma
+        x = x + model_output * dt
+        x = x.to(dtype)
+
+    return x
+
+
+def sample_images(
+    accelerator: Accelerator,
+    args: argparse.Namespace,
+    epoch,
+    steps,
+    dit: anima_models.Anima,
+    vae,
+    text_encoder,
+    tokenize_strategy,
+    text_encoding_strategy,
+    sample_prompts_te_outputs=None,
+    prompt_replacement=None,
+    network=None,
+):
+    """Generate sample images during training from the live model.
+
+    Like ``run_validation``, the adapter ``network`` is in ``eval()`` for the
+    duration (so dropout / rank-dropout don't perturb the previews) and back in
+    ``train()`` afterward. The optimizer eval/train swap is the caller's
+    (``loop.py``).
+    """
+    if steps == 0:
+        if not args.sample_at_first:
+            return
+    else:
+        if args.sample_every_n_steps is None and args.sample_every_n_epochs is None:
+            return
+        if args.sample_every_n_epochs is not None:
+            if epoch is None or epoch % args.sample_every_n_epochs != 0:
+                return
+        else:
+            if steps % args.sample_every_n_steps != 0 or epoch is not None:
+                return
+
+    logger.info(f"Generating sample images at step {steps}")
+    if not os.path.isfile(args.sample_prompts) and sample_prompts_te_outputs is None:
+        logger.error(f"No prompt file: {args.sample_prompts}")
+        return
+
+    dit = accelerator.unwrap_model(dit)
+    if text_encoder is not None:
+        text_encoder = accelerator.unwrap_model(text_encoder)
+    net = accelerator.unwrap_model(network) if network is not None else None
+    if net is not None:
+        net.eval()
+
+    dit.switch_block_swap_for_inference()
+
+    prompts = train_util.load_prompts(args.sample_prompts)
+    save_dir = os.path.join(args.output_dir, "sample")
+    os.makedirs(save_dir, exist_ok=True)
+
+    rng_state = torch.get_rng_state()
+    cuda_rng_state = None
+    try:
+        cuda_rng_state = (
+            torch.cuda.get_rng_state() if torch.cuda.is_available() else None
+        )
+    except Exception:
+        pass
+
+    try:
+        with torch.no_grad(), accelerator.autocast():
+            for prompt_dict in prompts:
+                dit.prepare_block_swap_before_forward()
+                _sample_image_inference(
+                    accelerator,
+                    args,
+                    dit,
+                    text_encoder,
+                    vae,
+                    tokenize_strategy,
+                    text_encoding_strategy,
+                    save_dir,
+                    prompt_dict,
+                    epoch,
+                    steps,
+                    sample_prompts_te_outputs,
+                    prompt_replacement,
+                )
+    finally:
+        # Restore RNG + model state even if a prompt errors.
+        torch.set_rng_state(rng_state)
+        if cuda_rng_state is not None:
+            torch.cuda.set_rng_state(cuda_rng_state)
+
+        dit.switch_block_swap_for_training()
+        if net is not None:
+            net.train()
+        # No clean_memory_on_device() here: emptying the CUDA cache at the
+        # sample<->train boundary makes VRAM fluctuate; holding the allocator's
+        # blocks keeps peak at max(training, sampling).
+
+    if accelerator.is_main_process and _should_decode_inline(args):
+        # The DiT and the VAE decode are never co-resident.
+        dit.to("cpu")
+        clean_memory_on_device(accelerator.device)
+        try:
+            decode_pending_samples(accelerator, args, vae)
+        finally:
+            dit.move_to_device_except_swap_blocks(accelerator.device)
+            dit.prepare_block_swap_before_forward()
+
+
+def _should_decode_inline(args) -> bool:
+    """Whether to decode sample latents to PNG right after each sampling event
+    (per-epoch visibility) vs. deferring the whole batch to end of training.
+
+    Explicit ``--sample_decode_inline`` wins; otherwise inline unless the run
+    block-swaps, where the full-DiT CPU↔GPU round trip per sample event costs
+    more than the free end-of-training decode."""
+    explicit = getattr(args, "sample_decode_inline", None)
+    if isinstance(explicit, str):
+        s = explicit.strip().lower()
+        explicit = (
+            None
+            if s in ("", "auto", "none")
+            else s
+            in (
+                "1",
+                "true",
+                "yes",
+                "on",
+            )
+        )
+    if explicit is not None:
+        return bool(explicit)
+    return not getattr(args, "blocks_to_swap", 0)
+
+
+def _sample_image_inference(
+    accelerator,
+    args,
+    dit,
+    text_encoder,
+    vae: qwen_image_autoencoder_kl.AutoencoderKLQwenImage,
+    tokenize_strategy,
+    text_encoding_strategy,
+    save_dir,
+    prompt_dict,
+    epoch,
+    steps,
+    sample_prompts_te_outputs,
+    prompt_replacement,
+):
+    """Generate a single sample image."""
+    prompt = prompt_dict.get("prompt", "")
+    negative_prompt = prompt_dict.get("negative_prompt", "")
+    sample_steps = prompt_dict.get("sample_steps", 30)
+    width = prompt_dict.get("width", 512)
+    height = prompt_dict.get("height", 512)
+    scale = prompt_dict.get("scale", 7.5)
+    seed = prompt_dict.get("seed")
+    if seed is None:
+        # No `--d`: a stable per-prompt seed (run seed + prompt index), so the
+        # per-epoch gallery renders each prompt from the same noise.
+        base_seed = getattr(args, "seed", None)
+        seed = (base_seed if base_seed is not None else 0) + int(
+            prompt_dict.get("enum", 0)
+        )
+    flow_shift = prompt_dict.get("flow_shift", 3.0)
+
+    if prompt_replacement is not None:
+        prompt = prompt.replace(prompt_replacement[0], prompt_replacement[1])
+        if negative_prompt:
+            negative_prompt = negative_prompt.replace(
+                prompt_replacement[0], prompt_replacement[1]
+            )
+
+    if seed is not None:
+        torch.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)  # seed all CUDA devices for multi-GPU
+
+    width, height = snap_sample_size(width, height)
+
+    # Prompts are re-read at every sample event; a resolution added mid-run can
+    # fall outside the compiled dynamic-seq bands and raise
+    # ConstraintViolationError, so skip it (budget: data.sample_prompt_token_counts).
+    # Under --compile_seq_bands an inter-band gap has no graph either.
+    seq_len = (width // 16) * (height // 16)
+    from library.datasets.buckets import band_for_seq
+
+    seq_range = getattr(dit, "_dynamic_seq_range", None)
+    seq_bands = getattr(dit, "_dynamic_seq_bands", None) or (
+        [seq_range] if seq_range is not None else None
+    )
+    if (
+        getattr(dit, "_dynamic_seq", False)
+        and seq_bands is not None
+        and band_for_seq(seq_bands, seq_len) is None
+    ):
+        logger.warning(
+            f"Skipping sample prompt at {width}x{height} ({seq_len} tokens): outside "
+            f"the compiled dynamic-seq token band(s) {seq_bands}. The compile budget "
+            "covers the training buckets plus the sample prompts present at startup; "
+            "to sample at this resolution, restart training with it in the prompt "
+            "file, lower --w/--h, or disable torch_compile."
+        )
+        return
+
+    logger.info(
+        f"  prompt: {prompt}, size: {width}x{height}, steps: {sample_steps}, scale: {scale}, flow_shift: {flow_shift}, seed: {seed}"
+    )
+
+    def encode_prompt(prpt):
+        if sample_prompts_te_outputs and prpt in sample_prompts_te_outputs:
+            return sample_prompts_te_outputs[prpt]
+        if text_encoder is not None:
+            tokens = tokenize_strategy.tokenize(prpt)
+            encoded = text_encoding_strategy.encode_tokens(
+                tokenize_strategy, [text_encoder], tokens
+            )
+            return encoded
+        return None
+
+    encoded = encode_prompt(prompt)
+    if encoded is None:
+        logger.warning("Cannot encode prompt, skipping sample")
+        return
+
+    prompt_embeds, attn_mask, t5_input_ids, t5_attn_mask = encoded
+
+    if isinstance(prompt_embeds, np.ndarray):
+        prompt_embeds = torch.from_numpy(prompt_embeds).unsqueeze(0)
+        attn_mask = torch.from_numpy(attn_mask).unsqueeze(0)
+        t5_input_ids = torch.from_numpy(t5_input_ids).unsqueeze(0)
+        t5_attn_mask = torch.from_numpy(t5_attn_mask).unsqueeze(0)
+
+    prompt_embeds = prompt_embeds.to(accelerator.device, dtype=dit.dtype)
+    attn_mask = attn_mask.to(accelerator.device)
+    t5_input_ids = t5_input_ids.to(accelerator.device, dtype=torch.long)
+    t5_attn_mask = t5_attn_mask.to(accelerator.device)
+
+    if dit.use_llm_adapter:
+        crossattn_emb = dit.llm_adapter(
+            source_hidden_states=prompt_embeds,
+            target_input_ids=t5_input_ids,
+            target_attention_mask=t5_attn_mask,
+            source_attention_mask=attn_mask,
+        )
+        crossattn_emb[~t5_attn_mask.bool()] = 0
+        # Pad to 512 tokens (model expects fixed-length context)
+        if crossattn_emb.shape[1] < 512:
+            crossattn_emb = torch.nn.functional.pad(
+                crossattn_emb, (0, 0, 0, 512 - crossattn_emb.shape[1])
+            )
+    else:
+        crossattn_emb = prompt_embeds
+
+    neg_crossattn_emb = None
+    if scale > 1.0 and negative_prompt is not None:
+        neg_encoded = encode_prompt(negative_prompt)
+        if neg_encoded is not None:
+            neg_pe, neg_am, neg_t5_ids, neg_t5_am = neg_encoded
+            if isinstance(neg_pe, np.ndarray):
+                neg_pe = torch.from_numpy(neg_pe).unsqueeze(0)
+                neg_am = torch.from_numpy(neg_am).unsqueeze(0)
+                neg_t5_ids = torch.from_numpy(neg_t5_ids).unsqueeze(0)
+                neg_t5_am = torch.from_numpy(neg_t5_am).unsqueeze(0)
+
+            neg_pe = neg_pe.to(accelerator.device, dtype=dit.dtype)
+            neg_am = neg_am.to(accelerator.device)
+            neg_t5_ids = neg_t5_ids.to(accelerator.device, dtype=torch.long)
+            neg_t5_am = neg_t5_am.to(accelerator.device)
+
+            if dit.use_llm_adapter:
+                neg_crossattn_emb = dit.llm_adapter(
+                    source_hidden_states=neg_pe,
+                    target_input_ids=neg_t5_ids,
+                    target_attention_mask=neg_t5_am,
+                    source_attention_mask=neg_am,
+                )
+                neg_crossattn_emb[~neg_t5_am.bool()] = 0
+                # Pad to 512 tokens (model expects fixed-length context)
+                if neg_crossattn_emb.shape[1] < 512:
+                    neg_crossattn_emb = torch.nn.functional.pad(
+                        neg_crossattn_emb, (0, 0, 0, 512 - neg_crossattn_emb.shape[1])
+                    )
+            else:
+                neg_crossattn_emb = neg_pe
+
+    # No empty_cache: reusing the allocator's blocks keeps VRAM flat.
+    latents = do_sample(
+        height,
+        width,
+        seed,
+        dit,
+        crossattn_emb,
+        sample_steps,
+        latent_dtype(dit, dit.dtype),
+        accelerator.device,
+        scale,
+        flow_shift,
+        neg_crossattn_emb,
+    )
+
+    # Stash the latent rather than decode now: loading the VAE to GPU on top of
+    # the resident DiT + block-swap buffers is an OOM risk on tight cards.
+    # decode_pending_samples() decodes later (see _should_decode_inline).
+    ts_str = time.strftime("%Y%m%d%H%M%S", time.localtime())
+    num_suffix = f"e{epoch:06d}" if epoch is not None else f"{steps:06d}"
+    seed_suffix = "" if seed is None else f"_{seed}"
+    i = prompt_dict.get("enum", 0)
+    stem = (
+        f"{'' if args.output_name is None else args.output_name + '_'}"
+        f"{num_suffix}_{i:02d}_{ts_str}{seed_suffix}"
+    )
+    latents_dir = os.path.join(save_dir, "latents")
+    os.makedirs(latents_dir, exist_ok=True)
+    torch.save(
+        {"latents": latents.detach().to("cpu"), "prompt": prompt, "enum": i},
+        os.path.join(latents_dir, stem + ".pt"),
+    )
+
+
+def decode_pending_samples(accelerator: Accelerator, args, vae) -> None:
+    """Decode the sample latents stashed during training into PNGs.
+
+    Runs after each sampling event when :func:`_should_decode_inline`, and once
+    after the training loop tears down. Decodes every
+    ``output_dir/sample/latents/*.pt`` into ``output_dir/sample/`` under one VAE
+    residency; a latent file is removed only after a successful decode.
+    """
+    if vae is None:
+        return
+    save_dir = os.path.join(args.output_dir, "sample")
+    latents_dir = os.path.join(save_dir, "latents")
+    if not os.path.isdir(latents_dir):
+        return
+    files = sorted(f for f in os.listdir(latents_dir) if f.endswith(".pt"))
+    if not files:
+        return
+
+    logger.info(f"Decoding {len(files)} deferred sample image(s) to {save_dir}")
+    wandb_tracker = None
+    if "wandb" in [tracker.name for tracker in accelerator.trackers]:
+        wandb_tracker = accelerator.get_tracker("wandb")
+        import wandb
+
+    org_vae_device = vae.device
+    vae.to(accelerator.device)
+    try:
+        for fn in files:
+            path = os.path.join(latents_dir, fn)
+            try:
+                rec = torch.load(path, map_location="cpu")
+                latents = rec["latents"].to(accelerator.device)
+                with torch.no_grad():
+                    decoded = vae.decode_to_pixels(latents)
+                image = decoded.float()
+                image = torch.clamp((image + 1.0) / 2.0, min=0.0, max=1.0)[0]
+                if image.ndim == 4:  # drop temporal dim if present
+                    image = image[:, 0, :, :]
+                decoded_np = (255.0 * np.moveaxis(image.cpu().numpy(), 0, 2)).astype(
+                    np.uint8
+                )
+                pil = Image.fromarray(decoded_np)
+                stem = os.path.splitext(fn)[0]
+                pil.save(os.path.join(save_dir, stem + ".png"))
+                if wandb_tracker is not None:
+                    wandb_tracker.log(
+                        {
+                            f"sample_{rec.get('enum', 0)}": wandb.Image(
+                                pil, caption=rec.get("prompt", "")
+                            )
+                        },
+                        commit=False,
+                    )
+                os.remove(path)
+            except Exception as exc:  # never let one bad latent abort the rest
+                logger.error(f"Failed to decode sample latent {fn}: {exc}")
+            clean_memory_on_device(accelerator.device)
+    finally:
+        vae.to(org_vae_device)
+        clean_memory_on_device(accelerator.device)
+
+    # Drop the staging dir if everything decoded cleanly.
+    try:
+        os.rmdir(latents_dir)
+    except OSError:
+        pass
+
+
+def sample_image_latents(
+    *,
+    accelerator: Accelerator,
+    dit: anima_models.Anima,
+    height: int,
+    width: int,
+    crossattn_emb: torch.Tensor,
+    neg_crossattn_emb: Optional[torch.Tensor] = None,
+    sample_steps: int = 20,
+    guidance_scale: float = 4.0,
+    flow_shift: float = 3.0,
+    seed: Optional[int] = None,
+    show_progress: bool = True,
+    clean_cache: bool = True,
+) -> torch.Tensor:
+    """Sample one image's latents and return the 5D latent tensor
+    ``(1, 16, 1, H//8, W//8)`` (on ``accelerator.device``, ``latent_dtype(dit, dit.dtype)``)
+    WITHOUT decoding to pixels.
+
+    Splitting the decode out lets callers park the DiT off-GPU before the VAE
+    comes on (CMMD val: peak = one model). Pair with
+    :func:`decode_latents_to_image`.
+
+    ``crossattn_emb`` is already LLM-adapter'd and max-padded.
+    ``clean_cache=False`` skips the gc / ``empty_cache`` bracketing so a
+    back-to-back caller keeps the allocator pool warm.
+    """
+    height = max(64, height - height % 16)
+    width = max(64, width - width % 16)
+    crossattn_emb = crossattn_emb.to(accelerator.device, dtype=dit.dtype)
+    if neg_crossattn_emb is not None:
+        neg_crossattn_emb = neg_crossattn_emb.to(accelerator.device, dtype=dit.dtype)
+
+    if clean_cache:
+        clean_memory_on_device(accelerator.device)
+    latents = do_sample(
+        height,
+        width,
+        seed,
+        dit,
+        crossattn_emb,
+        sample_steps,
+        latent_dtype(dit, dit.dtype),
+        accelerator.device,
+        guidance_scale,
+        flow_shift,
+        neg_crossattn_emb,
+        show_progress=show_progress,
+    )
+
+    if clean_cache:
+        gc.collect()
+        synchronize_device(accelerator.device)
+        clean_memory_on_device(accelerator.device)
+    return latents
+
+
+def decode_latents_to_image(vae, latents: torch.Tensor, device) -> torch.Tensor:
+    """Decode sampled 5D latents to a ``[3, H, W]`` pixel tensor in
+    ``[-1, 1]``.
+
+    The VAE must already be on ``device``; callers own its residency so a
+    whole batch decodes under one.
+    """
+    decoded = vae.decode_to_pixels(latents.to(device, dtype=vae.dtype))
+    image = decoded.float()[0]
+    if image.ndim == 4:
+        # Drop temporal dim if the VAE returned [C, T, H, W].
+        image = image[:, 0, :, :]
+    return image.clamp(-1.0, 1.0)
+
+
+def sample_image_to_tensor(
+    *,
+    accelerator: Accelerator,
+    dit: anima_models.Anima,
+    vae,
+    height: int,
+    width: int,
+    crossattn_emb: torch.Tensor,
+    neg_crossattn_emb: Optional[torch.Tensor] = None,
+    sample_steps: int = 20,
+    guidance_scale: float = 4.0,
+    flow_shift: float = 3.0,
+    seed: Optional[int] = None,
+    show_progress: bool = True,
+) -> torch.Tensor:
+    """Sample one image and return the decoded pixel tensor in ``[-1, 1]``.
+
+    ``[3, H, W]`` float on ``accelerator.device``, no disk I/O; the VAE is
+    shuttled on/off GPU around the single decode.
+    """
+    latents = sample_image_latents(
+        accelerator=accelerator,
+        dit=dit,
+        height=height,
+        width=width,
+        crossattn_emb=crossattn_emb,
+        neg_crossattn_emb=neg_crossattn_emb,
+        sample_steps=sample_steps,
+        guidance_scale=guidance_scale,
+        flow_shift=flow_shift,
+        seed=seed,
+        show_progress=show_progress,
+    )
+    org_vae_device = vae.device
+    vae.to(accelerator.device)
+    image = decode_latents_to_image(vae, latents, accelerator.device)
+    vae.to(org_vae_device)
+    clean_memory_on_device(accelerator.device)
+    return image

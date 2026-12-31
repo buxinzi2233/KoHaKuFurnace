@@ -1,0 +1,4 @@
+<h3>LoRA</h3>
+<p>古典的な低ランク適応。既存の重み層に小さな学習可能な行列 (down &times; up) を追加します。<br>
+<code>y = x + (x @ down @ up) &times; scale &times; multiplier</code><br>
+シンプルで効果的、ほとんどのファインチューニングタスクのデフォルト選択肢です。ベース DiT への完全なベイクが可能です。低 VRAM 環境では上部の<b>ハードウェアプリセット</b>で「低 VRAM (8 GB)」を選択してください。</p>

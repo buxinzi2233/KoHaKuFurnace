@@ -1,0 +1,4 @@
+<h3>LoRA</h3>
+<p>经典低秩适应。向现有权重层添加小型可训练矩阵（down &times; up）。<br>
+<code>y = x + (x @ down @ up) &times; scale &times; multiplier</code><br>
+简单、有效，是大多数微调任务的默认选择。可完全烘焙到基础 DiT 中。低显存场景请在顶部<b>硬件预设</b>中选择「低显存 (8 GB)」。</p>

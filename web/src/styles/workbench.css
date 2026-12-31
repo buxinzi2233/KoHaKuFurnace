@@ -1,0 +1,122 @@
+/* Kohaku workbench — builds on official kohaku-gems.css without overriding its core grammar. */
+:root {
+  --wb-width: 72rem;
+  --wb-inset: max(var(--kg-gutter), (100% - var(--wb-width)) / 2 + var(--kg-gutter));
+  --wb-section-gap: var(--kg-space-4);
+}
+
+html, body, #app { height: 100%; }
+:root:lang(zh-CN) {
+  --wb-chinese: "PingFang SC", "Noto Sans SC Variable", "Microsoft YaHei", system-ui;
+  --kg-font-sans: "Inter", var(--wb-chinese), sans-serif;
+  --kg-font-mono: "JetBrains Mono", ui-monospace, var(--wb-chinese), monospace;
+}
+.wb-theme-snap, .wb-theme-snap * { transition: none !important; }
+
+select.kg-input {
+  height: var(--kg-control);
+  padding-block: 0;
+  line-height: calc(var(--kg-control) - 2px);
+}
+select.kg-input::picker-icon { display: none; }
+.kg-input, .kg-box, .kg-acts, .kg-bar, .kg-facts, .kg-cols > * { min-width: 0; }
+.kg-bar > select.kg-input, .kg-bar > .kg-select { max-width: 100%; }
+.kg-btn > .kg-i { flex: none; }
+
+.kg-facts { grid-template-columns: fit-content(40%) minmax(0, 1fr); }
+.kg-facts dt, .kg-note .words, .kg-card > header, .kg-dialog, .kg-item .body {
+  overflow-wrap: anywhere;
+}
+.kg-card > header { flex-wrap: wrap; }
+.kg-card > header > h2 { font-size: var(--kg-fs-emphasis); }
+.kg-card.kg-stack > header, .kg-card > header:only-child { margin-bottom: 0; }
+.kg-card > header > code.kg-caption {
+  padding: 0;
+  background: transparent;
+  font: 400 var(--kg-fs-caption)/1.5 var(--kg-font-mono);
+}
+
+@media (pointer: coarse) {
+  input, textarea, select, [contenteditable="true"] {
+    font-size: max(16px, 1rem) !important;
+  }
+  .kg-btn.small, .kg-seg > button { min-height: 40px; }
+  .kg-btn.icon.small { --side: 40px; }
+}
+
+.kg-toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
+.kg-toast { max-width: min(30rem, 100%); overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .kg-toasts { bottom: calc(128px + env(safe-area-inset-bottom)); }
+  .kg-job { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+  .kg-job .kg-fact { white-space: normal; }
+  .kg-note .words > p { font-size: var(--kg-fs-caption); }
+}
+
+/* Keep dialog bodies scrollable without heavy horizontal dividers. */
+.kg-dialog > .in {
+  grid-auto-rows: max-content;
+  overscroll-behavior: contain;
+}
+.kg-dialog .kg-empty { overflow-wrap: anywhere; }
+
+/* Custom 6px warm-stone scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--kg-line-strong);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--kg-muted);
+}
+
+/* Sample & preview image grid */
+.wb-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: 12px;
+}
+.wb-thumb {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--kg-line);
+  border-radius: var(--kg-radius-control);
+  background: var(--kg-canvas);
+  cursor: pointer;
+  transition: border-color var(--kg-time-hover);
+}
+.wb-thumb:hover {
+  border-color: var(--kg-mark-iolite);
+}
+.wb-thumb img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--kg-radius-code);
+  background: var(--kg-code);
+}
+
+/* Lightbox dialog for sample images */
+.wb-lightbox-img {
+  max-width: 100%;
+  max-height: 75vh;
+  border-radius: var(--kg-radius-control);
+  display: block;
+  margin: 0 auto;
+}
+
+/* Stable skeleton placeholder height prevents loading-to-ready vertical jumps. */
+.wb-editor-skeleton {
+  min-height: 22rem;
+  align-content: start;
+  gap: var(--kg-space-3);
+}

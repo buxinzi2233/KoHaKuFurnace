@@ -1,0 +1,279 @@
+# CLAUDE.md
+
+Orientation and invariants for this repository. Task-shaped detail lives in the nested
+`CLAUDE.md` files: `library/moss/`, `library/qwen21/`, `configs/`, `networks/`, `gui/`.
+
+## What this repo is
+
+A LoRA training and inference workbench for several diffusion models, sharing one GPU
+job daemon, one curation package (`anime_tools`), one i2i staging tree and one GUI.
+Each model is a **line** with its own code, caches and invariants; a LoRA from one line
+never loads on another.
+
+| Line | Status | Core | Read first |
+|---|---|---|---|
+| **MOSS-Image** | **primary** — most active work | `library/moss/`, `scripts/moss/`, `configs/moss/`, `gui/moss/` | `library/moss/CLAUDE.md`, `docs/moss/README.md` |
+| **Anima** | experimental — CJK vocab pack, turbo distillation, inference stacks | `train.py`, `inference.py`, `library/anima/`, `networks/`, `configs/{base,presets}.toml` + `configs/methods/` | [Anima line](#anima-line-experimental) below |
+| **Qwen-Image-2.1** | side line | `library/qwen21/`, `scripts/qwen21/` | `library/qwen21/CLAUDE.md` |
+
+The repo, package (`anima_lora`), daemon and env vars (`ANIMA_HOME`, …) keep the Anima
+name. **Check which line a file belongs to before applying an invariant** — Anima's
+(max-padded TE, 5D latents, free-fit bands) are wrong for MOSS and Qwen.
+
+## Setup
+
+```bash
+make sync                             # uv sync with the detected torch stack; Python 3.13, repo editable
+hf auth login
+make download-model ARGS=moss-base    # MOSS DiT + Qwen3.5-9B TE + FLUX.2 VAE + tokenizer (~27 GB)
+make download-models                  # Anima first-run set (DiT, Qwen3-0.6B TE, VAE, PE, CJK vocab pack, tagger)
+```
+
+**Always sync with `make sync`, never a bare `uv sync`** (agents included): it runs `uv sync` with the torch stack saved in
+`.anima_torch` (detected from the card on first use; `ANIMA_TORCH=…` overrides). On an RTX
+50-series card that is `fa2-sm120` (the FlashAttention build with the fp16-accumulate backward,
+ComfyUI included, about 5% of a training step), on a 30 or 40-series card `fa2-sm80` (the same build's
+sm_80 wheel, not timed). A bare `uv sync` reverts it to the stock wheel.
+Our comfy-kitchen build (int8 fp32 division) is in every stack, on every card.
+
+Adding a dependency: `uv add --no-sync`, then `make sync` (same after a pin bump).
+
+Run Python as `.venv/bin/python` (or `uv run --no-sync`); a bare `uv run` re-resolves and
+can fail on the torch index split. Weights are rows in the model catalog
+(`library/downloads.py`; `make download-model` with no name lists them).
+
+## Running work
+
+- **`tasks.py` is the source of truth** for every `make` target (the `Makefile` only
+  forwards); bodies live in `scripts/tasks/`. `make help` lists them all.
+- **Agent-launched GPU work goes through the daemon**: a GPU process started from a
+  Claude Code background Bash is SIGKILLed by the harness sandbox after ~1 min, no trace.
+  Load the `daemon` skill before any GPU launch: it holds the submit / wait / read loop.
+- **Use torch.compile wherever it can pay.** Any job that runs the DiT over more than a
+  handful of images (training, batch renders, bench render loops, `make gen`, A/B sweeps)
+  compiles the blocks (`torch_compile` in training, `--compile_blocks` /
+  `--compile_dynamic_seq` on `inference.py`, the line's own switch on MOSS / Qwen). Check
+  it before queuing; a new bench or render script starts with it on. A single
+  interactive render is the only exception.
+- **Search the tree with `rg`**, which honors the per-directory `.ignore` files (tokenizer tables,
+  run outputs). A hook refuses a recursive `grep`; `rg --no-ignore <pattern> <subtree>`
+  searches a hidden tree on purpose, and a second hook refuses it over a whole checkout
+  (it walks `models/`, the dataset caches and run outputs).
+- **Lint only the files you touched**: `ruff check --fix <files>` (a repo-wide F401
+  autofix strips the re-exports `library/train_util.py` and `anima_lora/__init__.py`
+  exist for). Run `ruff format <files>` only right before a commit — mid-task it reflows
+  lines and breaks the next patch.
+- **Run the test suite at most twice per task** (here or in `../anime_tools`): once after
+  the change, once after fixing what it caught, scoped to the affected test file. Say why
+  if a third run is needed. `make test-unit` runs pytest; `make test-unit ARGS="-m core"` runs the
+  tests marked `core`, the line-level invariants (map and admission rule: `tests/README.md`).
+- **pytest hides the GPU by default** (`tests/conftest.py` blanks `CUDA_VISIBLE_DEVICES`),
+  so tests that need a card **skip** and a green run says nothing about them; read the
+  `skipped` count. To run them: `ANIMA_TEST_GPU=1 make daemon-run ARGS="--stall-timeout 300
+  -m pytest tests/<file>.py -q -k <name>"`. Work on the int8 base, block swap and the
+  streams has tests of this kind (`test_moss_int8.py`, `test_anima_int8.py`,
+  `test_blockswap_h2d.py`).
+- New code opening a repo-relative path calls `resolve_under_home()` (`library.env`;
+  `ANIMA_HOME` relocates the checkout) — paths resolve against the repo home, not the CWD.
+
+## MOSS-Image line (primary)
+
+MOSS-Image (OpenMOSS, Apache-2.0): a 5B single-stream DiT (42 blocks) on a frozen
+Qwen3.5-9B text encoder and the frozen FLUX.2 VAE. **Read `library/moss/CLAUDE.md` before
+working on the line**: code map, running it (GUI, CLI, i2i), cache and LoRA paths, the int8
+DiT and TE defaults, and the full "what does not carry over from Anima" table. User doc:
+`docs/moss/README.md` (GUI walkthrough: `docs/guidelines/moss-guidebook.md`).
+
+Invariants that differ from Anima:
+
+- **Never pad the TE.** Each prompt is encoded alone at its true length;
+  `forward_batched` masks padded keys instead.
+- **Latents are 4D packed `(B, 128, H/16, W/16)`**, no frame axis; image sides are
+  multiples of 16 at native aspect.
+- **Every flag and default is defined once** in `library/moss/requests.py`; `--config`
+  takes a flat TOML. None of Anima's `base → preset → method` chain, `make lora` or
+  `masked_loss` applies.
+- **Cache, train and generate with the same `text_encoder`, caption format and prompt
+  tail** — TE caches re-encode when one changes.
+- **Sampler knobs come from the reference pipeline** (`pipeline_moss_image.py` in the
+  model folder); read it before changing one.
+
+## Shared infrastructure
+
+### Layering
+
+**Primitives** (`library/*` — load a model, encode a batch, resolve a cache path) →
+**façade** (`anima_lora/`, Anima embedder entry points; `embedder-api` skill) →
+**orchestration** (`library/preprocess/`, `library/harness.py`) → **entry
+points** (`scripts/**`, `bench/**/run_bench.py`, `tasks.py` — thin argparse wrappers).
+`library.runtime` is the bottom: it imports no other `library` package and not `networks`.
+`bench/` and `scripts/` are packages of the editable install: import them as
+`bench.<dir>.<mod>` / `scripts.<dir>.<mod>`, no `sys.path` bootstrap. Repo-root modules
+(`train.py`, `inference.py`, `tasks.py`) and `i2i_tasks/` are not installed.
+
+Shared across lines: `library.runtime.{offloading,blockswap,dynamo,progress}`, `library.env`,
+`library.int8` (the int8 base linears),
+the ER-SDE sampler and CNS core (`library.inference.sampling`,
+`library.inference.corrections.cns_core`), `library.lines` (request base, LoRA / LoKr /
+LoHa adapters and GUI scan counts for MOSS and Qwen). Nothing Anima-side imports
+`library.moss` (`tests/test_moss_boundary.py`).
+
+### Curation lives in `anime_tools`
+
+Caption grammar, tag taxonomy, the Anima Tagger, caption stages, layout-JSON conversion,
+masking and grouping live in the sibling repo **https://github.com/sorryhyun/anime_tools**
+(checkout `../anime_tools`). Dependency direction is **trainer → `anime_tools`, never the
+reverse** (`tests/test_curation_boundary.py`). It is a **git dependency pinned by release
+tag** (`pyproject.toml`) — an edit in `../anime_tools` is invisible to `make` targets and
+daemon jobs until a tag is cut and the pin moves. Request API and pin procedure:
+`anime-tools` skill.
+
+The GUI's anime_tools tab: `gui/CLAUDE.md`. Curation exclusions are unioned into
+`ResizeRequest.skip` (`library/datasets/curation_actions.py`).
+
+### Captions
+
+A caption may carry trailing **position clauses** (`<tag bag>. On the left, akita neru,
+yellow eyes.`) and OCR text clauses (`… Japanese text reads as "…"`). **Never hand-split
+a caption** (`caption.split(",")` corrupts clauses) — use
+`anime_tools.captions.position_clauses` (`parse_caption` / `compose_caption`). The same
+tag captions feed MOSS, mapped onto its layout-JSON prompt at cache time.
+
+`make preprocess-te` rebuilds Anima's captions in full and re-encodes them; after another
+caption edit re-encode with `ARGS="--only te"` (`captions` skill), on MOSS with its `cache` job.
+
+### i2i staging
+
+`i2i_tasks/<task>` is model-agnostic: `make i2i-stage TASK=…` writes a pair tree under
+`post_image_dataset/i2i/` that both MOSS i2i and Anima's EasyControl read. Configs
+`i2i_tasks/configs/<task>.toml`; map `i2i_tasks/README.md`.
+
+### GUI and ComfyUI nodes
+
+Kohaku Gems Web UI (`gui/web/`, `web/`; `make gui`, `LINE=moss` opens MOSS mode).
+Rules and recipes: `gui/CLAUDE.md` and the `gui-changes` skill.
+ComfyUI (`../comfy/`), SAM3 etc. live in the parent directory. `_vendor/` subsets: **regenerate with `make vendor-sync`, never `cp` by
+hand**, and before every node publish. Repo map: **`custom-nodes` skill**.
+
+## Anima line (experimental)
+
+Anima: DiT-based flow-matching model (28 blocks base; 40-block **Anima-2.9B**
+derivative), Qwen3-0.6B TE bridged into the DiT by `llm_adapter`, whose 32128-row
+T5-vocab embedding table is what the CJK vocab pack extends. Adapter families (LoRA /
+T-LoRA / HydraLoRA / EasyControl) live in `networks/` (dispatch map: `networks/CLAUDE.md`;
+routing axes: `lora-routing` skill).
+
+### Commands
+
+- Training: `train.py --method <name> --preset <name>` via `make lora [PRESET=…]`
+  (`configs/presets.toml`), `make lora-gui GUI_PRESETS=<variant>`
+  (`configs/gui-methods/`). Config chain `base.toml → presets.toml[<preset>] →
+  methods/<method>.toml → CLI`; **method wins over preset**. Ownership of the TOMLs,
+  `masked_loss` and the rest: **`configs/CLAUDE.md`**; `make print-config METHOD=…
+  PRESET=…` dumps the merged chain.
+  Train targets run through the daemon (attach by default); `--queue` detaches,
+  `--inline` bypasses it; `ANIMA_ACCELERATE_LAUNCH=1` wraps in `accelerate launch`
+  for multi-GPU (forces inline).
+- `make turbo` — DP-DMD distiller: bespoke loop under `scripts/distill_turbo/`, so
+  `train.py` infra (compile cache, `--deterministic`, `print-config`) does not reach it.
+  Ships on `int8 = "stream"` + `stream = "fp32"`.
+  Output is a normal LoRA — infer with `--infer_steps 4 --cfg 1.0` (`make test TURBO=1`).
+  `docs/anima/methods/turbo.md`.
+- `make soup TARGET=<artist>` — seed soup on the `lora.toml` recipe, Phase 1 (uncond init) off by default (`[soup] no_uncond`), plain LoRA only.
+- Inference: `make test` (interactive) / `make gen` (daemon batch: grids, seed sweeps).
+  `SPECTRUM=1` / `MOD=1` / `NOLORA=1` compose on both; `TURBO=1`, `HYDRA=1`, `MERGED=1`,
+  `EASYCONTROL=1` pick another kind of checkpoint on `make test`.
+- `--int8 fwd|full|stream` on training (off by default), and the boolean `inference.py --int8`
+  (`INT8=1` on `test` / `gen`), run the frozen DiT's large linears as int8 GEMMs: LoRA-family networks; `blocks_to_swap` runs on
+  training, and `inference.py` has no swap on any base. Forward
+  copies come from `<dit>_int8_gptq.safetensors` beside the DiT (catalog `anima_dit_int8`,
+  fetched on first use), else round to nearest. `docs/anima/optimizations/int8.md`.
+- `--stream fp32|bf16` (fp32 by default; `STREAM=bf16` on `test` / `gen`, `stream` in
+  `configs/base.toml` for training) runs the stream, modulation, q / k norms, RoPE, embedder and
+  head in fp32 around the block GEMMs; a seed renders differently on each. The block GEMMs are fp16
+  on our FA2 wheel, in turbo training too, bf16 elsewhere. EasyControl stays on bf16, with a warning. `library/anima/stream.py`, `docs/anima/optimizations/fp32_stream.md`.
+- `--decoder pixel_head` (`PIXEL=1` on `test` / `gen`, also with `TURBO=1`) decodes with the pixel head
+  (`library/anima/pixel_head.py`, catalog `anima_pixel_head`) instead of the VAE; trained at
+  shift-3 Euler 20–50 steps and the 4-step turbo, warns elsewhere. `docs/anima/inference/pixel_head.md`.
+- `make merge ADAPTER_DIR=… [MULTIPLIER=0.8]` bakes a LoRA / T-LoRA into the DiT;
+  refuses Hydra-moe / postfix / prefix / register tokens / step-expert turbo heads unless `--allow-partial`.
+- `--sigma_lowres` (σ-demoted training, opt-in): the research line is archived but the
+  feature is live; needs the sibling latents the `vae` step emits (`sigma_demote`).
+
+### Invariants
+
+- **TE padding**: Anima expects **max-padded** TE outputs — zero-padded positions are
+  attention sinks in cross-attention. Trimming to text length gives **black images**.
+  Pad to `max_length` in training and inference and do not mask padding via
+  `crossattn_seqlens`. Regenerate cached TE outputs after any tokenizer/padding change.
+- **5D latents `(B, C, T=1, H, W)`, singleton at dim 2.** Everything around the DiT is
+  4D (VAE encode, cached latents, the training loop, spectral helpers, the PE tower).
+  `unsqueeze(2)` in, `squeeze(2)` out — never `squeeze()` / `squeeze(0)` (hits batch at
+  B=1). `vae.decode_to_pixels` returns 5D for a 5D latent; sampler-boundary plug-ins
+  receive 5D while reference latents are often 4D (match ndim first).
+- **Free-fit native-shape bucketing** is the only resize mode (native aspect, a token band
+  per edge tier); bands, the compile coupling and `--target_res`: **`bucketing` skill**.
+- **Lazy loading**: TE → cache → free → VAE → cache → free → DiT → adapter → train.
+- **compile after apply**: `compile_blocks()` runs after `network.apply_to` +
+  `load_weights`. Use `library/harness.py::build_anima` rather than open-coding
+  load → apply → compile.
+- **Depth comes from the checkpoint** (`probe_dit_arch()` in `library/anima/weights.py`
+  counts top-level `blocks.N.`). A LoRA is depth-specific: a 40-block adapter on the
+  28-block base drops its tail behind a `not all LoRA keys are used` warning
+  (`ss_num_blocks` is stamped). `channel_stats.safetensors` and `dave_alpha.npz` in
+  `networks/calibration/` are depth-baked; CNS γ is not. Depth-relative knobs use
+  `num_blocks`. `docs/anima/methods/anima-2.9b.md`.
+
+### Preprocessing and caches
+
+`make preprocess` runs every step: resize → autotag (images with no caption) → VAE →
+position clauses → captions (implied cut, correction, variants) → OCR → combine → TE →
+caption index (→ REPA PE with `use_repa`), as one daemon job. `ARGS="--only vae,te"` /
+`--skip ocr` pick steps (`tasks.py preprocess --help`); `caption_autotag`,
+`caption_position_clauses`, `caption_ocr = false` turn one off. A step whose model cannot be
+fetched is skipped and listed at the end; any other failure ends the run. Masks: `make mask`.
+Orchestration lives in `library/preprocess/`, flags in
+`scripts/preprocess/`. Resize is idempotent and size-aware; after a `target_res` tier
+change run `make preprocess ARGS="--reconcile"` (add `--delete` to act). Caches in
+`post_image_dataset/lora/`: `{stem}_{WxH}_anima.npz`, `{stem}_anima_te.safetensors`,
+`{stem}_anima_pe.safetensors`. The caption steps write
+`post_image_dataset/resized/`, never `image_dataset/`, and TE encodes from there; with every
+caption knob off it encodes the masters. A rerun of `make preprocess` gives position and OCR only new
+or changed images (`--skip_done` of the `anime_tools` stages) and re-encodes by caption mtime;
+`make preprocess-te` rebuilds the captions and re-encodes all (`captions` skill).
+
+### Methods
+
+Read the deep-dive before working on one (`docs/anima/methods/`, `docs/anima/experimental/`).
+Training-free inference stacks (SMC-CFG, mod-guidance, …): `docs/anima/inference/`; Spectrum,
+CNS and DAVE, which also run on MOSS: `docs/inference/`. Channel scaling (on by default): `docs/anima/optimizations/channel_scaling.md`.
+
+| Method | Gotcha / pointer |
+|---|---|
+| **CJK vocab pack** — T5-side rows for JA / KO / ZH spans; `vocab_pack` in `configs/base.toml` (on by default) drives training, TE caching and inference | Changing the pack is invisible to the mtime check — `make preprocess-te ARGS="--only te"`; TE caches carry the pack digest. `docs/anima/methods/cjk_vocab_pack.md` |
+| **Turbo** — DP-DMD, 4-step student (`huggingface.co/sorryhyun/anima-turbo-4step`) | see Commands; `docs/anima/structure/turbo.md` |
+| **EasyControl** — extended self-attn image conditioning, per-block cond LoRA + `b_cond` gate | source `easycontrol-dataset/` or the i2i staging tree. `docs/anima/experimental/easycontrol.md` |
+
+## Papers
+
+- **Read a paper from its PDF, never through WebFetch** or the `web-fetch` agent: `curl` the PDF
+  (arXiv: `https://arxiv.org/pdf/<id>`) into the scratchpad and read it with `pdftotext -layout`.
+  Tables, equations and appendices carry the answer; a fetched summary drops them. Follow-up
+  questions are answered from the PDF too.
+
+## Projects, docs, history
+
+- What each kind of text holds: a `README.md` guides a first-time reader or indexes its
+  folder; a comment says why the code is written that way; a docstring says what the file or
+  function does. Rules for working here live in the `CLAUDE.md` files.
+- **The research lines live in an optional private checkout** (`../anima_research`), found
+  through `library.env.research_root()` (`$ANIMA_RESEARCH_ROOT`, else the gitignored `project`
+  link, which is being retired). Public code runs without it: a path into it is guarded with a
+  message, and a public doc names such a path in a code span marked private, never as a link.
+- Retired lines and benches: the gitignored `_archive/`. Proposals: `docs/{moss,anima}/proposal/`.
+- Docs: one folder per line (`docs/moss/`, `docs/anima/`); docs shared across lines
+  (installation, guidebooks, `inference/` for Spectrum / CNS / DAVE) sit at `docs/` — index
+  `docs/README.md`.
+- `CONTRIBUTING.md`: numerics/efficiency changes (Tier 1.5) and new methods (Tier 2) need
+  a bench script + invariant test. Benches share `bench/_common.py` and write a
+  `result.json` envelope to `bench/<name>/results/<YYYYMMDD-HHMM>[-label]/`.

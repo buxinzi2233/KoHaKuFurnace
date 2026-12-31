@@ -1,0 +1,6 @@
+<h3>预处理</h3>
+<p>本页面用于整理标注，并构建训练读取的缓存：</p>
+<p><b>缓存</b> &mdash; 将图像调整至固定令牌桶（或在<i>自由适配</i>启用时，在令牌频段内缩放至原始宽高比尺寸——无裁剪），并通过 Qwen3 + T5 对字幕进行分词，写入 <code>{stem}_anima.npz</code> 潜变量和 <code>{stem}_anima_te.safetensors</code> 附属文件。当<i>洗牌变体数</i> &gt; 0 时，每个 TE 缓存存储 N 条字幕，数据加载器在每个训练步中抽取一条（需在方法配置中开启 <code>use_shuffled_caption_variants</code>）。</p>
+<p><b>标注步骤</b> &mdash; 在构建文本缓存之前，为没有标注的图像打标，为多人标注添加位置子句（SAM3），并读取图像中的文字、引用到标注里（OCR）。结果都写入 <code>post_image_dataset/</code>，源标注不会改动。不需要的步骤可取消勾选。模型在首次使用时下载；无法下载的模型所对应的步骤会被跳过，并列在日志末尾。</p>
+<p><b>遮罩</b> &mdash; 在 anime_tools 面板或用 <code>make mask</code> 生成。<code>post_image_dataset/masks/</code> 下的遮罩仅在方法配置中 <code>masked_loss = true</code> 时使用。</p>
+<p class="kg-caption">点击任意参数右侧的「?」图标，或开启「显示说明」，即可查看详细解释。</p>

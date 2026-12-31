@@ -1,0 +1,38 @@
+network_alpha = 128
+network_dim = 32
+down_init = "weight_svd"
+
+# Ingredient recipe = configs/methods/lora.toml, the
+# one the merged14 shard soups trained on. train_adaln (rank 16) comes from base.toml.
+learning_rate = 5e-5
+lr_scheduler = "constant_with_warmup"
+gradient_accumulation_steps = 2
+clip_mode = "median"
+clip_k = 2.0
+clip_per_micro = true
+clip_sigma_bands = "0.2,0.4,0.6,0.8"
+max_train_epochs = 8
+save_every_n_epochs = 8
+checkpointing_epochs = 8
+
+use_shuffled_caption_variants = true
+cache_llm_adapter_outputs = true
+caption_dropout_rate = 0.1
+path_pattern = "*"
+
+use_repa     = false  # off since 2026-11-06: tied or lost in private blind A/Bs
+repa_mode    = "relational"
+repa_weight  = 0.05
+repa_layer   = 8
+repa_encoder = "pe_spatial"
+
+[soup]
+pool_path_pattern = "*"
+uncond_ratio = 1.0
+uncond_epochs = 4
+num_soup = 3
+# no_uncond = true skips Phase 1: ingredients init from down_init (weight_svd
+# [+ top-level svd_slice]) instead of the uncond checkpoint. Required whenever
+# svd_slice != 0 — a --network_weights warm-start would overwrite the slice.
+# On since 2026-11-15 (the merged14 shards ran this way); false restores Phase 1.
+no_uncond = true
