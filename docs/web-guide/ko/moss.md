@@ -1,4 +1,4 @@
-# LoraFurnace · 기본 규칙서 II · MOSS-Image 실전 안내서
+# KoHaKuFurnace · 기본 규칙서 II · MOSS-Image 실전 안내서
 
 ## 1. MOSS로 전환
 

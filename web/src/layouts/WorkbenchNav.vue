@@ -82,7 +82,7 @@ const status = computed(() => {
       </button>
       <template v-else>
         <i class="kg-i kg-i-gem kg-amber" />
-        <strong class="kg-brand">Lora<span>Furnace</span></strong>
+        <strong class="kg-brand">KoHaKu<span>Furnace</span></strong>
       </template>
     </div>
     <LineSwitch v-if="!collapsed" class="wide" />

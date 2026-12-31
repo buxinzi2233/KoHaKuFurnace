@@ -1,4 +1,4 @@
-# LoraFurnace · 완전 규칙서 III · Qwen-Image-2.1 매뉴얼
+# KoHaKuFurnace · 완전 규칙서 III · Qwen-Image-2.1 매뉴얼
 
 Qwen-Image-2.1은 Anima 및 MOSS-Image와 동일한 Kohaku Gems 화면, 데몬 작업 대기열, 데이터 정리 워크스페이스를 공유하는 세 번째 네이티브 모델 라인입니다. Qwen3-VL 텍스트 인코더와 32픽셀 정렬 원본 비율 잠재 표현을 사용합니다.
 

@@ -1,6 +1,6 @@
-# Contributing to LoraFurnace
+# Contributing to KoHaKuFurnace
 
-Use [LoraFurnace Issues](https://github.com/buxinzi2233/LoraFurnace/issues) for this workbench. For a bug, include the model line, route, OS, browser, build revision, steps, expected result and what actually happened. Remove tokens, local paths, private prompts and dataset images from logs and screenshots. Discuss larger changes before implementation.
+Use [KoHaKuFurnace Issues](https://github.com/buxinzi2233/KoHaKuFurnace/issues) for this workbench. For a bug, include the model line, route, OS, browser, build revision, steps, expected result and what actually happened. Remove tokens, local paths, private prompts and dataset images from logs and screenshots. Discuss larger changes before implementation.
 
 ## Web workbench changes
 

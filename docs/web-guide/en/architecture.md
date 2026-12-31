@@ -1,4 +1,4 @@
-# LoraFurnace · Complete Core Rulebook IV · Architecture, queue automation and CLI
+# KoHaKuFurnace · Complete Core Rulebook IV · Architecture, queue automation and CLI
 
 ## 1. Follow a request
 
@@ -46,7 +46,7 @@ The default address is `127.0.0.1:7865`. Use `--mode anima`, `--mode moss` or `-
 
 ### CUDA / ROCm · Safe updates
 
-Let jobs finish, review scheduled runs and back up settings, recipes and checkpoints. Get updates from the LoraFurnace repository. `make update` targets the upstream trainer and may overwrite this UI. Rebuild the frontend and run `make sync` for dependency changes to reuse the GPU stack in `.anima_torch`. Run scripts with `.venv/bin/python` or `uv run --no-sync`. Check the GPU in the environment used by the daemon.
+Let jobs finish, review scheduled runs and back up settings, recipes and checkpoints. Get updates from the KoHaKuFurnace repository. `make update` targets the upstream trainer and may overwrite this UI. Rebuild the frontend and run `make sync` for dependency changes to reuse the GPU stack in `.anima_torch`. Run scripts with `.venv/bin/python` or `uv run --no-sync`. Check the GPU in the environment used by the daemon.
 
 ```bash
 make sync

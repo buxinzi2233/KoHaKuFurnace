@@ -1,4 +1,4 @@
-# LoraFurnace · 完全体规则书 I · Anima LoRA 完全手册
+# KoHaKuFurnace · 完全体规则书 I · Anima LoRA 完全手册
 
 先用少量图片跑通流程，固定一条提示词生成样图。确认能加载保存的权重并复现效果后，再扩大数据集。
 

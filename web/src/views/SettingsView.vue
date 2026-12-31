@@ -357,6 +357,50 @@ onMounted(async () => {
       </div>
     </section>
 
+    <!-- About & Third-Party Attribution (satisfies KohakuTerrarium License v1.0 Section 6) -->
+    <section class="kg-group">
+      <header>
+        <h2 class="kg-label">{{ app.t('settings.about') }}</h2>
+      </header>
+      <div class="kg-card flush">
+        <div class="kg-set">
+          <div class="what">
+            <b>{{ app.t('settings.kohakuUiTitle') }}</b>
+            <span>{{ app.t('settings.kohakuUiDesc') }}</span>
+          </div>
+          <div class="with">
+            <a
+              class="kg-btn quiet"
+              href="https://github.com/Kohaku-Lab/KohakuTerrarium"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <i class="kg-i kg-i-launch" />
+              {{ app.t('settings.viewLicenseLink') }}
+            </a>
+          </div>
+        </div>
+
+        <div class="kg-set">
+          <div class="what">
+            <b>{{ app.t('settings.upstreamTitle') }}</b>
+            <span>{{ app.t('settings.upstreamDesc') }}</span>
+          </div>
+          <div class="with">
+            <a
+              class="kg-btn quiet"
+              href="https://github.com/sorryhyun/anima_lora"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <i class="kg-i kg-i-launch" />
+              {{ app.t('settings.viewLicenseLink') }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <PresetManagerDialog v-if="managePresets" :open="managePresets" @close="managePresets = false" />
   </div>
 </template>

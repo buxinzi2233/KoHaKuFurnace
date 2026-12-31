@@ -1,4 +1,4 @@
-# LoraFurnace · Complete Core Rulebook II · MOSS-Image
+# KoHaKuFurnace · Complete Core Rulebook II · MOSS-Image
 
 ## 1. Switch to MOSS
 

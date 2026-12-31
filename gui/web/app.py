@@ -83,7 +83,7 @@ def _spa_index_handler(dist_dir: Path):
         return web.Response(
             text=(
                 "<!doctype html><html><body style='font-family:sans-serif;padding:32px'>"
-                "<h1>LoraFurnace</h1>"
+                "<h1>KoHaKuFurnace</h1>"
                 "<p>Frontend build not found at <code>web/dist/index.html</code>. "
                 "Run <code>cd web && pnpm build</code> or use Vite dev server.</p>"
                 "</body></html>"

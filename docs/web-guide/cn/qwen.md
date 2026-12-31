@@ -1,4 +1,4 @@
-# LoraFurnace · 完全体规则书 III · Qwen-Image-2.1 完全手册
+# KoHaKuFurnace · 完全体规则书 III · Qwen-Image-2.1 完全手册
 
 Qwen-Image-2.1 是工作台内置的第三条原生模型线，与 Anima、MOSS-Image 共用同一套 Kohaku Gems 界面、队列调度与「数据标注」工作区，采用 Qwen3-VL 文本编码器与 32 像素对齐潜变量架构。
 

@@ -1,4 +1,4 @@
-# LoraFurnace · 基本ルールブック IV · システム構成、キュー自動化と CLI 付録
+# KoHaKuFurnace · 基本ルールブック IV · システム構成、キュー自動化と CLI 付録
 
 ## 1. リクエストの流れ
 
@@ -46,7 +46,7 @@ make gui LINE=qwen
 
 ### CUDA / ROCm · 安全な更新
 
-作業の終了を待ち、予約を確認して設定、レシピ、重みを退避します。新版は LoraFurnace のリポジトリから取得します。`make update` は上流の学習ツールを取得し、画面を上書きする可能性があります。画面を再ビルドし、依存関係の変更時は `make sync` で `.anima_torch` の構成を再利用します。スクリプトには `.venv/bin/python` または `uv run --no-sync` を使い、デーモンと同じ環境で GPU を確認します。
+作業の終了を待ち、予約を確認して設定、レシピ、重みを退避します。新版は KoHaKuFurnace のリポジトリから取得します。`make update` は上流の学習ツールを取得し、画面を上書きする可能性があります。画面を再ビルドし、依存関係の変更時は `make sync` で `.anima_torch` の構成を再利用します。スクリプトには `.venv/bin/python` または `uv run --no-sync` を使い、デーモンと同じ環境で GPU を確認します。
 
 ```bash
 make sync

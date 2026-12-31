@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="KoHaKuFurnace — Local LoRA Training Workbench">
+  <defs>
+    <style>
+      .sans { font-family: "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif; }
+      .mono { font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer warm-stone canvas (dark: kg-canvas #221f1d, kg-line #3a3632, radius-card 12px) -->
+  <rect x="0.5" y="0.5" width="1199" height="279" rx="12" fill="#221f1d" stroke="#3a3632" stroke-width="1"/>
+
+  <!-- Left subtle warm-stone rail accent (kg-rail #262421) -->
+  <path d="M12.5 1 H20 V279 H12.5 A11.5 11.5 0 0 1 1 267.5 V12.5 A11.5 11.5 0 0 1 12.5 1 Z" fill="#262421"/>
+  <line x1="20.5" y1="1" x2="20.5" y2="279" stroke="#3a3632" stroke-width="1"/>
+
+  <!-- Left column: Brand & positioning -->
+  <g transform="translate(56, 44)">
+    <!-- Official IBM Carbon kg-i-gem icon (32x32 scaled to 18x18) + uppercase eyebrow -->
+    <g transform="translate(0, 0) scale(0.5625)" fill="#e0a42a">
+      <path d="M23.5 4h-15l-6.784 9.045L16 29.527l14.284-16.482Zm3.5 8h-5.446l-3.75-6H22.5Zm-16.698 2l3.754 10.23L5.19 14Zm2.13 0h7.136l-3.569 9.721Zm.373-2L16 6.887L19.196 12Zm8.893 2h5.112l-8.867 10.231ZM9.5 6h4.696l-3.75 6H5Z"/>
+    </g>
+    <text x="26" y="14" class="sans" font-size="12" font-weight="600" letter-spacing="1.4" fill="#a8a29a">LOCAL LORA TRAINING WORKBENCH</text>
+
+    <!-- Wordmark: Lora (kg-brand-kohaku #e0a42a, 700) + Furnace (kg-brand-terrarium #a9a0f2, 300) -->
+    <text x="0" y="74" class="sans" font-size="44" letter-spacing="-1.0">
+      <tspan font-weight="700" fill="#e0a42a">KoHaKu</tspan><tspan font-weight="300" fill="#a9a0f2">Furnace</tspan>
+    </text>
+
+    <!-- Two-line description in natural sans-serif, commas instead of middle dots -->
+    <text x="0" y="110" class="sans" font-size="16" font-weight="500" fill="#d6d0c8">Unified web workbench for Anima, MOSS-Image, and Qwen-Image-2.1.</text>
+    <text x="0" y="135" class="sans" font-size="13.5" font-weight="400" fill="#a8a29a">Dataset curation, free-fit bucketing, persistent GPU queue, and multi-scale A/B testing.</text>
+
+    <!-- Read-only neutral warm-stone model-line badges (kg-badge, pill 999px, no decorative color dots) -->
+    <g transform="translate(0, 160)">
+      <rect x="0.5" y="0.5" width="72" height="27" rx="13.5" fill="#2a2724" stroke="#3a3632" stroke-width="1"/>
+      <text x="36.5" y="18.5" text-anchor="middle" class="sans" font-size="12.5" font-weight="500" fill="#d6d0c8">Anima</text>
+
+      <rect x="82.5" y="0.5" width="108" height="27" rx="13.5" fill="#2a2724" stroke="#3a3632" stroke-width="1"/>
+      <text x="136.5" y="18.5" text-anchor="middle" class="sans" font-size="12.5" font-weight="500" fill="#d6d0c8">MOSS-Image</text>
+
+      <rect x="200.5" y="0.5" width="134" height="27" rx="13.5" fill="#2a2724" stroke="#3a3632" stroke-width="1"/>
+      <text x="267.5" y="18.5" text-anchor="middle" class="sans" font-size="12.5" font-weight="500" fill="#d6d0c8">Qwen-Image-2.1</text>
+
+      <rect x="344.5" y="0.5" width="130" height="27" rx="13.5" fill="#2a2724" stroke="#3a3632" stroke-width="1"/>
+      <text x="409.5" y="18.5" text-anchor="middle" class="sans" font-size="12.5" font-weight="500" fill="#a8a29a">CN, EN, JA, KO</text>
+    </g>
+  </g>
+
+  <!-- Right column: Warm-stone workbench status card (kg-card #2a2724, 1px kg-line #3a3632, no shadow in dark) -->
+  <g transform="translate(716, 30)">
+    <rect x="0.5" y="0.5" width="443" height="219" rx="12" fill="#2a2724" stroke="#3a3632" stroke-width="1"/>
+
+    <!-- Card chrome header (kg-chrome #1a1816) -->
+    <path d="M12.5 1 H431.5 A11.5 11.5 0 0 1 443 12.5 V42 H1 V12.5 A11.5 11.5 0 0 1 12.5 1 Z" fill="#1a1816"/>
+    <line x1="1" y1="42.5" x2="443" y2="42.5" stroke="#3a3632" stroke-width="1"/>
+    <text x="16" y="26" class="mono" font-size="12" font-weight="500" fill="#f3efe9">anima_daemon</text>
+
+    <!-- Aquamarine semantic status badge (healthy/ready) -->
+    <g transform="translate(356, 10)">
+      <rect x="0.5" y="0.5" width="71" height="21" rx="10.5" fill="rgba(76, 153, 137, 0.15)" stroke="rgba(76, 153, 137, 0.4)" stroke-width="1"/>
+      <circle cx="14" cy="11" r="3" fill="#4c9989"/>
+      <text x="24" y="15" class="sans" font-size="11.5" font-weight="500" fill="#a9d8cd">Ready</text>
+    </g>
+
+    <!-- Three workflow rows inside card (inner radius 8px = kg-radius-control) -->
+    <g transform="translate(12, 54)">
+      <!-- Row 1: Curate & Preprocess -->
+      <rect x="0.5" y="0.5" width="419" height="34" rx="8" fill="#221f1d" stroke="#3a3632" stroke-width="1"/>
+      <text x="12" y="21.5" class="mono" font-size="11.5" font-weight="500" fill="#a8a29a">01</text>
+      <text x="38" y="21.5" class="sans" font-size="13" font-weight="500" fill="#d6d0c8">Curate &amp; Preprocess</text>
+      <text x="407" y="21.5" text-anchor="end" class="mono" font-size="11.5" fill="#a39d95">anime_tools</text>
+
+      <!-- Row 2: Active training queue (Iolite semantic highlight) -->
+      <rect x="0.5" y="42.5" width="419" height="34" rx="8" fill="rgba(90, 79, 207, 0.24)" stroke="rgba(157, 148, 240, 0.5)" stroke-width="1"/>
+      <text x="12" y="63.5" class="mono" font-size="11.5" font-weight="600" fill="#ddd0f0">02</text>
+      <text x="38" y="63.5" class="sans" font-size="13" font-weight="600" fill="#f3efe9">Train &amp; Queue</text>
+      <text x="407" y="63.5" text-anchor="end" class="mono" font-size="11.5" fill="#ddd0f0">FIFO / SSE</text>
+
+      <!-- Row 3: Test & Merge -->
+      <rect x="0.5" y="84.5" width="419" height="34" rx="8" fill="#221f1d" stroke="#3a3632" stroke-width="1"/>
+      <text x="12" y="105.5" class="mono" font-size="11.5" font-weight="500" fill="#a8a29a">03</text>
+      <text x="38" y="105.5" class="sans" font-size="13" font-weight="500" fill="#d6d0c8">Test &amp; Merge</text>
+      <text x="407" y="105.5" text-anchor="end" class="mono" font-size="11.5" fill="#a39d95">A/B, safetensors</text>
+    </g>
+
+    <!-- Code well (kg-code #1a1816, kg-radius-code 5px) -->
+    <g transform="translate(12, 182)">
+      <rect x="0.5" y="0.5" width="419" height="26" rx="5" fill="#1a1816" stroke="#3a3632" stroke-width="1"/>
+      <text x="12" y="17.5" class="mono" font-size="11.5" fill="#a8a29a">$</text>
+      <text x="24" y="17.5" class="mono" font-size="11.5" fill="#f3efe9">make gui</text>
+      <text x="407" y="17.5" text-anchor="end" class="mono" font-size="11.5" fill="#a39d95">127.0.0.1:7865</text>
+    </g>
+  </g>
+</svg>

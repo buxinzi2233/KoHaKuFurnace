@@ -1,4 +1,4 @@
-# LoraFurnace · Web 手册 / Web handbook
+# KoHaKuFurnace · Web 手册 / Web handbook
 
 [安装与启动 / Setup](../../README.md) · [界面截图 / Screenshots](../../web/public/guide/) · [技术文档 / Technical references](../README.md)
 

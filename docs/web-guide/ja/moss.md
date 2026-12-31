@@ -1,4 +1,4 @@
-# LoraFurnace · 基本ルールブック II · MOSS-Image 完全ガイド
+# KoHaKuFurnace · 基本ルールブック II · MOSS-Image 完全ガイド
 
 ## 1. MOSS に切り替える
 

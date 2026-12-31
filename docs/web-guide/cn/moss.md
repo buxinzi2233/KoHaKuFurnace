@@ -1,4 +1,4 @@
-# LoraFurnace · 完全体规则书 II · MOSS-Image 完全手册
+# KoHaKuFurnace · 完全体规则书 II · MOSS-Image 完全手册
 
 ## 1. 切换到 MOSS
 

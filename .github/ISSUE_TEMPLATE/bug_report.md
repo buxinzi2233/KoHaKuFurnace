@@ -6,7 +6,7 @@ title: "[Bug] "
 
 ### 环境 / Environment
 
-- LoraFurnace commit:
+- KoHaKuFurnace commit:
 - OS / Browser / Python:
 - GPU / driver / PyTorch (if relevant):
 - Anima / MOSS-Image / Qwen-Image-2.1:

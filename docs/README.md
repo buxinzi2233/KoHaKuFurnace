@@ -1,4 +1,4 @@
-# LoraFurnace · Documentation
+# KoHaKuFurnace · Documentation
 
 **[从源码安装 / Build from source](../README.md)** · [Web 手册目录 / Web guide](web-guide/README.md)
 

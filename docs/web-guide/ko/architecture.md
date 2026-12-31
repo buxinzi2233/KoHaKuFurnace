@@ -1,4 +1,4 @@
-# LoraFurnace · 기본 규칙서 IV · 시스템 구성, 데몬 대기열 자동화와 CLI 부록
+# KoHaKuFurnace · 기본 규칙서 IV · 시스템 구성, 데몬 대기열 자동화와 CLI 부록
 
 ## 1. 요청이 처리되는 과정
 
@@ -46,7 +46,7 @@ make gui LINE=qwen
 
 ### CUDA / ROCm · 안전한 업데이트
 
-실행 중인 작업이 끝나면 예약을 확인하고 설정, 레시피, 체크포인트를 백업합니다. 새 버전은 LoraFurnace 저장소에서 받습니다. `make update`는 원본 학습 도구를 받아 현재 화면을 덮어쓸 수 있습니다. 화면을 다시 빌드하고 의존성이 바뀌면 `make sync`로 `.anima_torch` 구성을 유지합니다. 스크립트는 `.venv/bin/python` 또는 `uv run --no-sync`로 실행합니다. 데몬과 같은 환경에서 GPU를 확인합니다.
+실행 중인 작업이 끝나면 예약을 확인하고 설정, 레시피, 체크포인트를 백업합니다. 새 버전은 KoHaKuFurnace 저장소에서 받습니다. `make update`는 원본 학습 도구를 받아 현재 화면을 덮어쓸 수 있습니다. 화면을 다시 빌드하고 의존성이 바뀌면 `make sync`로 `.anima_torch` 구성을 유지합니다. 스크립트는 `.venv/bin/python` 또는 `uv run --no-sync`로 실행합니다. 데몬과 같은 환경에서 GPU를 확인합니다.
 
 ```bash
 make sync

@@ -1,4 +1,4 @@
-# LoraFurnace · Complete Core Rulebook I · Anima LoRA
+# KoHaKuFurnace · Complete Core Rulebook I · Anima LoRA
 
 Start with a small set of images and one sample prompt. Once you can reproduce a sample from a saved checkpoint, expand the dataset.
 

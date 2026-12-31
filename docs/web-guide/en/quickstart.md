@@ -1,4 +1,4 @@
-# LoraFurnace · Quick-Start Guide · Your first LoRA
+# KoHaKuFurnace · Quick-Start Guide · Your first LoRA
 
 > [!NOTE]
 > Allow ten minutes to **submit** one run with weights and images ready. Downloads, encoding, compilation and training take additional time. Pick one route below and finish with a saved job ID and a comparison prompt.
@@ -31,7 +31,7 @@ cd ..
 make gui
 ```
 
-Open `http://127.0.0.1:7865/` and select a model line below **LoraFurnace** at the top left. On narrow screens, open the main menu first. For later starts, run `make gui`. Reinstall frontend dependencies and rebuild after UI updates. Check the GPU and daemon before submitting a job.
+Open `http://127.0.0.1:7865/` and select a model line below **KoHaKuFurnace** at the top left. On narrow screens, open the main menu first. For later starts, run `make gui`. Reinstall frontend dependencies and rebuild after UI updates. Check the GPU and daemon before submitting a job.
 
 ![Anima workbench in Dark with the model switch and workflow shortcuts](/guide/01-workbench.png)
 

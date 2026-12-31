@@ -1,4 +1,4 @@
-# LoraFurnace · 기본 규칙서 I · Anima LoRA 실전 안내서
+# KoHaKuFurnace · 기본 규칙서 I · Anima LoRA 실전 안내서
 
 이미지 몇 장과 비교용 프롬프트 한 개로 시작합니다. 저장한 가중치를 다시 불러와 샘플을 재현할 수 있으면 데이터셋을 늘립니다.
 

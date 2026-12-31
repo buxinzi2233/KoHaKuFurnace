@@ -18,7 +18,7 @@ from gui.web.app import create_app
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m gui",
-        description="Launch LoraFurnace (aiohttp + Vue 3).",
+        description="Launch KoHaKuFurnace (aiohttp + Vue 3).",
     )
     p.add_argument(
         "--host",
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.mode:
         url += f"?mode={args.mode}"
 
-    print(f"LoraFurnace → {url}", flush=True)
+    print(f"KoHaKuFurnace → {url}", flush=True)
     if not args.no_browser:
         _open_browser_soon(url)
 

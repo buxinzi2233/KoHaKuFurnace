@@ -1,4 +1,4 @@
-# LoraFurnace · 完全体规则书 IV · 架构、排队自动化与 CLI 附录
+# KoHaKuFurnace · 完全体规则书 IV · 架构、排队自动化与 CLI 附录
 
 ## 1. 一次请求如何执行
 
@@ -46,7 +46,7 @@ make gui LINE=qwen
 
 ### CUDA / ROCm · 安全更新
 
-更新前等任务结束，检查预约，备份设置、自定义配方和检查点。从 LoraFurnace 仓库获取新版源码；`make update` 指向上游训练器，可能覆盖本工作台。更新后重新构建前端，依赖变动时用 `make sync` 复用 `.anima_torch` 保存的显卡组合。脚本使用 `.venv/bin/python` 或 `uv run --no-sync`。在启动守护进程的同一环境核对 GPU。
+更新前等任务结束，检查预约，备份设置、自定义配方和检查点。从 KoHaKuFurnace 仓库获取新版源码；`make update` 指向上游训练器，可能覆盖本工作台。更新后重新构建前端，依赖变动时用 `make sync` 复用 `.anima_torch` 保存的显卡组合。脚本使用 `.venv/bin/python` 或 `uv run --no-sync`。在启动守护进程的同一环境核对 GPU。
 
 ```bash
 make sync

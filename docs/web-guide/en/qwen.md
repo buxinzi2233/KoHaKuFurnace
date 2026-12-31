@@ -1,4 +1,4 @@
-# LoraFurnace · Complete Core Rulebook III · Qwen-Image-2.1 Manual
+# KoHaKuFurnace · Complete Core Rulebook III · Qwen-Image-2.1 Manual
 
 Qwen-Image-2.1 is the third first-class model line in the workbench. It shares the same Kohaku Gems layout, daemon queue and Curation studio with Anima and MOSS-Image, built on a Qwen3-VL text encoder and 32-pixel-aligned native-aspect latents.
 

@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: 四语使用手册 / Multilingual Handbook
-    url: https://github.com/buxinzi2233/LoraFurnace/blob/main/docs/web-guide/README.md
+    url: https://github.com/buxinzi2233/KoHaKuFurnace/blob/main/docs/web-guide/README.md
     about: 安装、模型目录绑定、数据标注、训练配置与常见问题排查（中 / EN / 日 / 한）
   - name: 上游训练引擎 / Upstream Trainer (anima_lora)
     url: https://github.com/sorryhyun/anima_lora/issues

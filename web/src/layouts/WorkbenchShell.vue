@@ -130,7 +130,7 @@ const isDarkEffective = computed(() => app.theme === 'system' ? prefersDark.valu
 const titleKey = computed(() => String(route.meta.titleKey || 'nav.workbench'))
 const currentTitle = computed(() => app.t(titleKey.value))
 const compactTitle = computed(() => app.t(titleKey.value.replace(/^title\./, 'nav.'), currentTitle.value))
-watchEffect(() => { document.title = currentTitle.value + ' — LoraFurnace' })
+watchEffect(() => { document.title = currentTitle.value + ' — KoHaKuFurnace' })
 </script>
 
 <template>

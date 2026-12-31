@@ -1,4 +1,4 @@
-# LoraFurnace · 完全ルールブック III · Qwen-Image-2.1 マニュアル
+# KoHaKuFurnace · 完全ルールブック III · Qwen-Image-2.1 マニュアル
 
 Qwen-Image-2.1 は、Anima および MOSS-Image と同じ Kohaku Gems 画面・キュー管理・データ整理ワークスペースを共有する第 3 のネイティブモデルラインです。Qwen3-VL テキストエンコーダーと 32 ピクセル単位のネイティブアスペクト潜在表現を採用しています。
 
