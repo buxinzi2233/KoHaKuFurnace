@@ -6,7 +6,8 @@ UI: dict[str, str] = {
     "window_title": "MOSS-Image LoRA",
     "model_missing": "모델을 찾을 수 없습니다: {path}\n`make download-model ARGS=moss-base`"
     "를 실행하거나 (SFT DiT는 ARGS=moss-sft), 고급 → model_dir을 지정하거나, "
-    ".env에 ANIMA_MOSS_MODEL_DIR을 설정하세요.",
+    ".env에 ANIMA_MOSS_MODEL_DIR을 설정하세요. ComfyUI용 파일이 이미 있으면 "
+    "고급 → dit / te_file / vae에 지정하면 됩니다.",
     "scan_stale": "캡션 {stale}개가 텍스트 캐시 이후 수정되었습니다 — 다음 전처리 때 "
     "다시 인코딩됩니다.",
     "scan_dupes": "이미지 {n}장이 다른 하위 폴더의 이미지와 파일 이름이 같습니다 — "
@@ -56,7 +57,7 @@ UI: dict[str, str] = {
     "bf16: 1024²에서 10.7 GiB. 둘 사이를 바꾸면 int8, stream, blocks_to_swap이 함께 바뀌며, "
     "이 값들은 고급에서 계속 조정할 수 있습니다.",
     "model_help_i2i": "학습할 DiT(base / sft)와 돌리는 방식. bf16(여기서 기본값): 이 "
-    "태스크에서 측정된 설정. int8: swap 36, budget 0.07, int8_save 끔. swap_text 설정과 "
+    "태스크에서 측정된 설정. int8: swap 36, budget 0.07, int8_save 끔. colorize 설정과 "
     "같은 값이고, sanitize의 가장 큰 샘플이 6스텝 동안 피크 10.8 GB입니다. loha는 쓸 수 "
     "없습니다. 둘 사이를 바꾸면 int8, stream, block_dtype, ema_card, blocks_to_swap, "
     "swap_h2d_only, activation_memory_budget, int8_save가 함께 바뀌며, 이 값들은 "

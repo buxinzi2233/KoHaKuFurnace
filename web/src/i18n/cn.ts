@@ -936,6 +936,7 @@ export default {
   'field.lr_warmup_steps': '学习率预热步数',
   'field.manga': '彩色漫画页数',
   'field.manga_holdout': '验证集漫画页数',
+  'field.decoder_loss_weight': '解码器特征损失权重',
   'field.masked_loss': '掩码损失',
   'field.max_grad_norm': '梯度范数上限',
   'field.max_steps': '最大步数',

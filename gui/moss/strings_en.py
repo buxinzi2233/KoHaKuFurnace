@@ -6,7 +6,8 @@ UI: dict[str, str] = {
     "window_title": "MOSS-Image LoRA",
     "model_missing": "Model not found: {path}\nRun `make download-model ARGS=moss-base` "
     "(ARGS=moss-sft for the SFT DiT), set Advanced → model_dir, or set "
-    "ANIMA_MOSS_MODEL_DIR in .env.",
+    "ANIMA_MOSS_MODEL_DIR in .env. Files ComfyUI already has go in Advanced → "
+    "dit / te_file / vae.",
     "scan_stale": "{stale} captions changed since their text cache — the next "
     "preprocessing run re-encodes them.",
     "scan_dupes": "{n} images share a file name with one in another subfolder — "
@@ -54,7 +55,7 @@ UI: dict[str, str] = {
     "blocks_to_swap, which stay editable under Advanced.",
     "model_help_i2i": "The DiT to train (base / sft) and how it runs. bf16 (default "
     "here): this task's measured settings. int8: swap 36 at budget 0.07 with "
-    "int8_save off, the plan the swap_text config trains on; sanitize's largest sample "
+    "int8_save off, the plan the colorize config trains on; sanitize's largest sample "
     "peaks at 10.8 GB over six steps. It refuses loha. Changing between them sets int8, "
     "stream, block_dtype, ema_card, blocks_to_swap, swap_h2d_only, "
     "activation_memory_budget and int8_save, which stay "

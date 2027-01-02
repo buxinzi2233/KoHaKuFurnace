@@ -6,7 +6,8 @@ UI: dict[str, str] = {
     "window_title": "MOSS-Image LoRA（alpha）",
     "model_missing": "モデルが見つかりません: {path}\n`make download-model ARGS=moss-base`"
     " を実行する（SFT DiT は ARGS=moss-sft）か、詳細 → model_dir を指定するか、"
-    ".env に ANIMA_MOSS_MODEL_DIR を設定してください。",
+    ".env に ANIMA_MOSS_MODEL_DIR を設定してください。ComfyUI 用のファイルがあれば、"
+    "詳細 → dit / te_file / vae で指定できます。",
     "scan_stale": "{stale} 件のキャプションがテキストキャッシュ以降に変更されています — "
     "次の前処理で再エンコードされます。",
     "scan_dupes": "{n} 枚の画像が別のサブフォルダの画像と同じファイル名です — "
@@ -55,7 +56,7 @@ UI: dict[str, str] = {
     "使えません。bf16: 1024² で 10.7 GiB。切り替えると int8、stream、blocks_to_swap がまとめて変わり、"
     "これらは詳細で引き続き調整できます。",
     "model_help_i2i": "学習する DiT(base / sft)とその動かし方。bf16(ここでのデフォルト): "
-    "このタスクで測定済みの設定。int8: swap 36、budget 0.07、int8_save オフ。swap_text "
+    "このタスクで測定済みの設定。int8: swap 36、budget 0.07、int8_save オフ。colorize "
     "の設定と同じ値で、sanitize の最大サンプルは 6 ステップの間ピーク 10.8 GB です。loha は"
     "使えません。切り替えると int8、stream、block_dtype、ema_card、blocks_to_swap、"
     "swap_h2d_only、activation_memory_budget、int8_save がまとめて変わり、これらは"

@@ -92,7 +92,7 @@ def _path(key: str, default: str) -> str:
 
 def bespoke_preset_flags(preset: str) -> list[str]:
     """Translate ``configs/presets.toml[<preset>]`` into CLI flags for the
-    bespoke distillation loops (``scripts/distill_turbo``)
+    bespoke distillation loops (``library/anima/turbo``)
     that bypass ``train.py``'s config merge chain.
 
     Honored keys: ``blocks_to_swap`` → ``--blocks_to_swap N``;
@@ -661,7 +661,7 @@ def _attach_and_wait(cl, job_id: str) -> int:
 def queue_command(label: str, argv: list[str]) -> None:
     """Enqueue a bespoke-loop distillation command on the local daemon.
 
-    The bespoke loops (``scripts/distill_turbo``) bypass ``train.py``, so they
+    The bespoke loops (``library/anima/turbo``) bypass ``train.py``, so they
     submit a detached ``kind="command"`` job. ``argv`` runs as
     ``[venv_python, *argv]`` from the repo root; preset/CLI flags must already
     be in it, since the command-job path does no config merging.
@@ -769,15 +769,11 @@ def train(
         sys.exit(rc)
 
 
+# No model paths: inference.py fills them (ANIMA_DIT / ANIMA_TEXT_ENCODER / ANIMA_VAE,
+# else the catalog's base files).
 INFERENCE_BASE = [
     PY,
     "inference.py",
-    "--dit",
-    "models/diffusion_models/anima-base-v1.0.safetensors",
-    "--text_encoder",
-    "models/text_encoders/qwen_3_06b_base.safetensors",
-    "--vae",
-    "models/vae/qwen_image_vae.safetensors",
     "--vae_chunk_size",
     "64",
     "--vae_disable_cache",

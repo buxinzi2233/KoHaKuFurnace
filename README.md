@@ -277,13 +277,15 @@ make gui LINE=qwen                                            # 启动时直接�
 | `anima` | Anima 基础（必选） | DiT（`anima-base-v1.0.safetensors`）、Qwen3-0.6B TE、Qwen-Image VAE（合计约 5 GB） |
 | `anima-dit-int8` | Anima `--int8` | 28 块基础版 INT8 GPTQ 前向副本（约 2.4 GB；40 块 2.9B 需独立文件） |
 | `anima-pixel-head` | Anima 推理加速 | `--decoder pixel_head` ×1（`base` / `base_v2` / `sharp` / `rgba`）与 ×2 解码放大头（各约 95–100 MB） |
+| `anima-vae-sorry` | Anima 可选 VAE | 纹理微调版 Qwen-Image VAE（约 510 MB，通过 `--vae` / `ANIMA_VAE` 启用；2027-01-01 编码器更新，`--force` 刷新） |
 | `cjk` | Anima 中日韩标注 | CJK 词表扩展包（`anima_cjk_vocab_pack_jp_v2`，约 285 MB，默认启用） |
 | `pe` | Anima CMMD 验证 | `PE-Core-L14-336.pt`（`use_cmmd` 指标，默认关闭） |
-| `moss-base` | MOSS-Image 基础 | 5B DiT、Qwen3.5-9B bf16 TE、FLUX.2 VAE 与 tokenizer（约 27 GB） |
+| `moss-base` | MOSS-Image 基础 | 5B DiT、FLUX.2 VAE 与 tokenizer（约 10 GB；bf16 TE 已拆为独立包） |
 | `moss-sft` | MOSS-Image SFT | SFT 版 DiT（约 10 GB，复用 `moss-base` 的 TE / VAE / tokenizer） |
 | `moss-dit-int8` | MOSS 默认训练/推理 | Base DiT 的 252 个块线性层 INT8 GPTQ 前向副本（约 5 GB） |
 | `moss-te-int8` | MOSS 默认 TE | Qwen3.5-9B INT8 W8A8（约 9.2 GB，16 GB 显卡全层常驻） |
 | `moss-te-fp8` | MOSS 可选 TE | Qwen3.5-9B float8_e4m3fn（约 9.2 GB，兼容 ComfyUI） |
+| `moss-te-bf16` | MOSS 可选 TE | Qwen3.5-9B bf16 原始分片（约 16.8 GB，仅 `text_encoder=bf16` 按需获取） |
 | `tagger` | 数据标注 | `anima-tagger` 检查点及底层 `pixai-tagger-v1.0` 骨干（受限仓库需授权） |
 | `masking` | 蒙版与分割 | `facebook/sam3`（受限仓库，需 `hf auth login`）与 `soft_prompt` |
 | `grouping` | REPA 与聚类 | `facebook/PE-Spatial-B16-512`（用于 `use_repa` 与图像分组） |
@@ -297,10 +299,12 @@ make gui LINE=qwen                                            # 启动时直接�
 | 环境变量 | 对应 TOML 键 | 默认路径 / 用途 |
 | :--- | :--- | :--- |
 | `ANIMA_HOME` | — | 仓库根目录锚点（相对路径均以此解析） |
-| `ANIMA_DIT` | `pretrained_model_name_or_path` | `models/diffusion_models/anima-base-v1.0.safetensors` |
-| `ANIMA_TEXT_ENCODER` | `qwen3` | `models/text_encoders/qwen_3_06b_base.safetensors` |
-| `ANIMA_VAE` | `vae` | `models/vae/qwen_image_vae.safetensors` |
+| `ANIMA_DIT` | `pretrained_model_name_or_path` | `models/diffusion_models/anima-base-v1.0.safetensors`（亦用于 `inference.py` / `make test`） |
+| `ANIMA_TEXT_ENCODER` | `qwen3` | `models/text_encoders/qwen_3_06b_base.safetensors`（亦用于 `inference.py` / `make test`） |
+| `ANIMA_VAE` | `vae` | `models/vae/qwen_image_vae.safetensors`（亦用于 `inference.py` / `make test`） |
 | `ANIMA_VOCAB_PACK` | `vocab_pack` | `models/vocab_packs/anima_cjk_vocab_pack_jp_v2`（公共文件名前缀） |
+| `ANIMA_MOSS_MODEL_DIR` | 表单 `model_dir` | `models/moss_image/`（MOSS Diffusers 模型目录） |
+| `ANIMA_MOSS_DIT` / `ANIMA_MOSS_TE` / `ANIMA_MOSS_VAE` | 表单 `dit` / `te_file` / `vae` | 直接复用 ComfyUI 单文件 MOSS 权重（如 int8 DiT、int8/bf16 TE、FLUX.2 VAE） |
 | `ANIMA_QWEN21_MODEL_DIR` | 表单 `model_dir` | `models/qwen_image_2.1/`（Diffusers 目录，优先级：`model_dir > ENV > 默认目录`） |
 | `HF` | — | Hugging Face 访问令牌（或执行 `hf auth login`） |
 

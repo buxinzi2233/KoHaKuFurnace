@@ -84,10 +84,10 @@ describe('Kohaku Gems Design System Guard', () => {
     }
   })
 
-  it('localizes all 40 full_catalog assets and keeps English free of CJK text', () => {
+  it('localizes all 41 full_catalog assets and keeps English free of CJK text', () => {
     const ids = `
       anima_dit anima_te anima_vae anima_dit_int8 anima_pixel_head anima_pixel_head_base_v2
-      anima_pixel_head_sharp anima_pixel_head_rgba anima_pixel_head_x2 pe_core vocab_pack
+      anima_pixel_head_sharp anima_pixel_head_rgba anima_pixel_head_x2 anima_vae_sorry pe_core vocab_pack
       moss_base_root moss_base_transformer moss_base_text_encoder moss_base_vae
       moss_base_tokenizer moss_base_scheduler moss_dit_int8 moss_te_int8 moss_te_fp8 moss_sft_root
       moss_sft_transformer tagger tagger_backbone sam3 pe_spatial soft_prompt danbooru_tags
@@ -95,7 +95,7 @@ describe('Kohaku Gems Design System Guard', () => {
       ocr_reader_18_v1_preview vl16_base ocr_reader ocr_reader_v8_preview ocr_reader_v7
       ocr_reader_v6 animetext_det
     `.trim().split(/\s+/).sort()
-    expect(ids).toHaveLength(40)
+    expect(ids).toHaveLength(41)
     for (const lang of ['cn', 'en', 'ja', 'ko'] as const) {
       const assets = modelMeta[lang]
       expect(Object.keys(assets).sort()).toEqual(ids)

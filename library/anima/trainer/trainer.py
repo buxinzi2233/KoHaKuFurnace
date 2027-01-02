@@ -31,6 +31,7 @@ from library.anima.trainer.step import AnimaStep
 from library.config.cli_args import verify_training_args
 from library.datasets import debug_dataset
 from library.log import setup_logging
+from library.models.qwen_vae import VAE_DTYPE
 from library.runtime import noise as noise_utils
 from library.runtime.accelerator import (
     prepare_accelerator,
@@ -272,6 +273,8 @@ class AnimaTrainer:
         if getattr(args, "palette_loss_weight", 1.0) != 1.0:
             metadata["ss_palette_loss_weight"] = args.palette_loss_weight
             metadata["ss_palette_loss_schedule"] = args.palette_loss_schedule
+        if getattr(args, "decoder_loss_weight", 0.0) > 0.0:
+            metadata["ss_decoder_loss_weight"] = args.decoder_loss_weight
 
     def train(self, args):
         from library.runtime.backend import warn_if_cuda_unavailable
@@ -448,16 +451,11 @@ class AnimaTrainer:
         is_main_process = accelerator.is_main_process
 
         weight_dtype, save_dtype = prepare_dtype(args)
-        vae_dtype = torch.float32 if args.no_half_vae else weight_dtype
+        vae_dtype = torch.float32 if args.no_half_vae else VAE_DTYPE
 
         qwen3, vae = models.load_text_encoder_and_vae(
             args, weight_dtype, load_qwen3=qwen3_needed, load_vae=vae_needed
         )
-        if vae_dtype is None:
-            vae_dtype = vae.dtype if vae is not None else weight_dtype
-            logger.info(
-                f"vae_dtype is set to {vae_dtype} by the model since cast_vae() is false"
-            )
         text_encoders = [qwen3]
 
         # When vae is None, latents are already fully cached — new_cache_latents

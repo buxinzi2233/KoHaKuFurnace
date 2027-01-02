@@ -936,6 +936,7 @@ export default {
   'field.lr_warmup_steps': 'Learning rate warmup steps',
   'field.manga': 'Color manga pages',
   'field.manga_holdout': 'Validation manga pages',
+  'field.decoder_loss_weight': 'Decoder-feature loss weight',
   'field.masked_loss': 'Masked loss',
   'field.max_grad_norm': 'Maximum gradient norm',
   'field.max_steps': 'Maximum steps',

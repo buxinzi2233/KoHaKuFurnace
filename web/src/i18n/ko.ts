@@ -936,6 +936,7 @@ export default {
   'field.lr_warmup_steps': '학습률 워밍업 스텝 수',
   'field.manga': '컬러 만화 페이지 수',
   'field.manga_holdout': '검증용 만화 페이지 수',
+  'field.decoder_loss_weight': '디코더 특징 손실 가중치',
   'field.masked_loss': '마스크 손실',
   'field.max_grad_norm': '최대 그래디언트 노름',
   'field.max_steps': '최대 스텝 수',

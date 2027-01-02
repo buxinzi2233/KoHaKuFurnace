@@ -20,7 +20,6 @@ from library.inference.adapters import (
     compute_and_set_hydra_fei,
     set_hydra_crossattn,
     set_hydra_sigma,
-    set_step_expert_index,
     set_xattn_boost_state,
 )
 from library.inference import sampling as inference_utils
@@ -330,7 +329,6 @@ def generate_body_tiled(
 
                 t_expand = t.expand(latents.shape[0])
                 set_hydra_sigma(anima, t_expand)
-                set_step_expert_index(anima, i)
                 # on the full latent so every tile sees the same FEI
                 compute_and_set_hydra_fei(anima, latents)
 
@@ -805,7 +803,6 @@ def generate_body(
                             pooled_neg=_pooled_text_neg,
                         )
                     set_hydra_sigma(anima, t_expand)
-                    set_step_expert_index(anima, i)
                     compute_and_set_hydra_fei(anima, latents)
 
                     if embed_alt is not None and float(sigmas[i]) < tag_drop_sigma:
@@ -1066,9 +1063,7 @@ def _setup_easycontrol(args, anima, device, shared_models):
     tfm = transforms.Compose(
         [transforms.ToTensor(), transforms.Normalize([0.5], [0.5])]
     )
-    img_t = (
-        tfm(img).unsqueeze(0).to(device, dtype=torch.bfloat16)
-    )  # [1,3,H,W] in [-1,1]
+    img_t = tfm(img).unsqueeze(0).to(device)  # [1,3,H,W] in [-1,1]
 
     vae = (shared_models or {}).get("vae")
     vae_was_shared = vae is not None
@@ -1081,7 +1076,7 @@ def _setup_easycontrol(args, anima, device, shared_models):
             disable_cache=getattr(args, "vae_disable_cache", False),
             vae_2d=getattr(args, "vae_2d", True),
         )
-        vae.to(torch.bfloat16)
+        vae.to(qwen_image_autoencoder_kl.VAE_DTYPE)
         vae.eval()
         vae.to(device)
 

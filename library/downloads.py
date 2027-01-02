@@ -26,7 +26,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from library.env import anima_home
+from library.env import anima_home, load_dotenv, resolve_under_home
 
 # Pin the package's home to the trainer's *before* anything reads a catalog:
 # ``curation_home()`` falls back to ``ANIMA_HOME`` and then to the CWD, so an
@@ -80,6 +80,11 @@ ANIMA_PIXEL_HEAD_RGBA_FILE = "anima_pixel_decoder_rgba_preview.safetensors"
 ANIMA_PIXEL_HEAD_X2_SUBFOLDER = "x2"
 ANIMA_PIXEL_HEAD_X2_FILE = "anima_pixel_head_x2.safetensors"
 
+# The VAE tuned to keep fine texture, encoder and decoder; never a default, picked with
+# ``--vae`` / ``ANIMA_VAE``. Latents cached with it stay apart from the released VAE's.
+ANIMA_VAE_SORRY_REPO = "sorryhyun/anima-vae-sorry"
+ANIMA_VAE_SORRY_FILE = "anima_vae_sorry.safetensors"
+
 # PE-Core-L14-336 — global/CLIP-aligned vision features (CMMD validation
 # only). PE-Spatial, the REPA/grouping tower, is the package's row.
 PE_CORE_REPO = "facebook/PE-Core-L14-336"
@@ -97,7 +102,9 @@ VOCAB_PACK_DIR = "vocab_packs"
 # MOSS-Image (OpenMOSS, Apache-2.0) — not Anima; the ``library/moss/`` line.
 # One diffusers folder per variant under ``models/moss_image/``. SFT is a fine-tune
 # of Base with identical TE / VAE / tokenizer, so the SFT pack is its DiT
-# alone and ``library/moss/loader.py`` always reads those three from Base.
+# alone and ``library/moss/loader.py`` always reads those three from Base. The bf16
+# TE is its own pack: the default ``text_encoder=int8`` never reads it. Requests can
+# name single files (ComfyUI's) in place of these: ``library/moss/weights.py``.
 MOSS_DIR = "moss_image"
 MOSS_VARIANT_DIRS = {"base": "MOSS-Image-Base", "sft": "MOSS-Image-SFT"}
 MOSS_REPOS = {
@@ -123,8 +130,13 @@ MOSS_DIT_INT8_FILE = "moss_image_base_int8_gptq.safetensors"
 
 
 def default_anima_path(kind: str) -> Path:
-    """``<models_dir>/<kind dir>/<file>`` for an Anima base weight (``dit`` /
-    ``te`` / ``vae``) — the ``inference.py`` default when its flag is unset."""
+    """The ``inference.py`` default for an unset ``--dit`` / ``--text_encoder`` /
+    ``--vae`` (``dit`` / ``te`` / ``vae``): ``ANIMA_DIT`` / ``ANIMA_TEXT_ENCODER`` /
+    ``ANIMA_VAE`` (``.env`` included), else ``<models_dir>/<kind dir>/<file>``."""
+    load_dotenv()
+    env = {"dit": "ANIMA_DIT", "te": "ANIMA_TEXT_ENCODER", "vae": "ANIMA_VAE"}[kind]
+    if override := os.environ.get(env):
+        return resolve_under_home(override)
     name = {"dit": ANIMA_DIT_FILE, "te": ANIMA_TE_FILE, "vae": ANIMA_VAE_FILE}[kind]
     return models_dir() / kind_dir(kind) / name
 
@@ -193,6 +205,12 @@ TRAINER_PACKS: tuple[Pack, ...] = (
         "first use.",
     ),
     Pack(
+        "anima-vae-sorry",
+        "Anima VAE, tuned for texture",
+        "The Qwen-Image VAE with its encoder and decoder tuned to keep fine texture "
+        "(~510 MB). Optional: picked with --vae, never a default.",
+    ),
+    Pack(
         "pe",
         "PE-Core",
         "PE-Core-L14-336: the CMMD validation metric (use_cmmd, off by default). "
@@ -208,14 +226,14 @@ TRAINER_PACKS: tuple[Pack, ...] = (
     Pack(
         "moss-base",
         "MOSS-Image Base",
-        "MOSS-Image-Base (not Anima): the 5B DiT, the Qwen3.5-9B text encoder, "
-        "the FLUX.2 VAE and tokenizer — ~27 GB. The MOSS line's LoRA substrate.",
+        "MOSS-Image-Base (not Anima): the 5B DiT, the FLUX.2 VAE and the tokenizer — "
+        "~10 GB. The MOSS line's LoRA substrate; the text encoder is a pack of its own.",
     ),
     Pack(
         "moss-sft",
         "MOSS-Image SFT",
-        "MOSS-Image-SFT's DiT alone (~10 GB); it reuses the Base pack's text "
-        "encoder, VAE and tokenizer.",
+        "MOSS-Image-SFT's DiT alone (~10 GB); it reuses Base's text encoder, VAE "
+        "and tokenizer.",
     ),
     Pack(
         "moss-dit-int8",
@@ -236,6 +254,12 @@ TRAINER_PACKS: tuple[Pack, ...] = (
         "The Qwen3.5-9B text encoder in fp8 (~9.2 GB instead of 16.8 GB) for "
         "text_encoder=fp8: all 32 layers fit on a 16 GB card. The tokenizer "
         "still comes from the Base pack.",
+    ),
+    Pack(
+        "moss-te-bf16",
+        "MOSS-Image bf16 text encoder",
+        "The Qwen3.5-9B text encoder as MOSS-Image-Base ships it (16.8 GB), for "
+        "text_encoder=bf16: fetched on first use.",
     ),
 )
 
@@ -273,14 +297,14 @@ def _anima_row(kind: str, filename: str, title: str, used_by: str) -> Asset:
     )
 
 
-def _moss_row(variant, part, title, files, used_by, *, optional=(), notes=""):
+def _moss_row(variant, part, title, files, used_by, *, pack="", optional=(), notes=""):
     """One subfolder of a MOSS diffusers repo. ``Asset`` flattens into ``dest``,
     so each subfolder (``transformer/``, ``text_encoder/``…) is its own row with
     ``subfolder`` set; ``part=""`` is the repo root."""
     root = default_moss_dir() / MOSS_VARIANT_DIRS[variant]
     return Asset(
         id=f"moss_{variant}_{part or 'root'}",
-        pack=f"moss-{variant}",
+        pack=pack or f"moss-{variant}",
         title=title,
         repo=MOSS_REPOS[variant],
         files=tuple(files),
@@ -334,8 +358,10 @@ def _moss_rows() -> tuple[Asset, ...]:
                     for i in range(1, _MOSS_TE_SHARDS + 1)
                 ),
             ),
-            f"{used} · TE caching and prompt encoding (Base and SFT)",
-            notes="~16.8 GB bf16, layer-offloaded onto the card.",
+            f"{used} · text_encoder=bf16 (TE caching and prompt encoding)",
+            pack="moss-te-bf16",
+            notes="~16.8 GB bf16, layer-offloaded onto the card. The default is the INT8 "
+            "file; this one is fetched on first use.",
         ),
         _moss_row(
             "base",
@@ -528,6 +554,19 @@ def anima_catalog() -> tuple[Asset, ...]:
             notes="~100 MB. The ×1 head plus a second 2× stage: one readout writes the "
             "image at twice the latent's pixel size; no ×1 output. Trained on the base "
             "DiT at shift-3 Euler 20-50 steps only. Fetched on first use.",
+        ),
+        Asset(
+            id="anima_vae_sorry",
+            pack="anima-vae-sorry",
+            title="Anima VAE, tuned for texture",
+            repo=ANIMA_VAE_SORRY_REPO,
+            files=(ANIMA_VAE_SORRY_FILE,),
+            dest=models_dir() / kind_dir("vae"),
+            used_by="--vae models/vae/anima_vae_sorry.safetensors (or ANIMA_VAE)",
+            notes="~510 MB, fp32. Decodes any Anima latent. Training on its encoder needs a "
+            "latent cache of its own, in another folder than the released VAE's. The encoder "
+            "changed on 2027-01-01 (the decoder did not): --force updates an earlier file, whose "
+            "caches do not mix with the new one's.",
         ),
         Asset(
             id="pe_core",

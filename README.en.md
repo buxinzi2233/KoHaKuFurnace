@@ -277,13 +277,15 @@ Built-in presets live in `configs/presets.toml` (Anima) and `gui/core/presets.py
 | `anima` | Anima base (required) | DiT (`anima-base-v1.0.safetensors`), Qwen3-0.6B TE, Qwen-Image VAE (~5 GB) |
 | `anima-dit-int8` | Anima `--int8` | 28-block INT8 GPTQ forward copies (~2.4 GB; 40-block 2.9B needs its own file) |
 | `anima-pixel-head` | Anima inference | `--decoder pixel_head` ×1 (`base` / `base_v2` / `sharp` / `rgba`) & ×2 decoders (~95–100 MB each) |
+| `anima-vae-sorry` | Anima optional VAE | Texture-tuned Qwen-Image VAE (~510 MB; selected via `--vae` / `ANIMA_VAE`; encoder updated 2027-01-01, refresh with `--force`) |
 | `cjk` | Anima CJK captions | CJK vocab pack (`anima_cjk_vocab_pack_jp_v2`, ~285 MB, on by default) |
 | `pe` | Anima CMMD | `PE-Core-L14-336.pt` (`use_cmmd` validation metric, off by default) |
-| `moss-base` | MOSS-Image base | 5B DiT, Qwen3.5-9B bf16 TE, FLUX.2 VAE & tokenizer (~27 GB) |
+| `moss-base` | MOSS-Image base | 5B DiT, FLUX.2 VAE & tokenizer (~10 GB; bf16 TE split into its own pack) |
 | `moss-sft` | MOSS-Image SFT | SFT DiT alone (~10 GB; reuses `moss-base` TE / VAE / tokenizer) |
 | `moss-dit-int8` | MOSS default | INT8 GPTQ forward copies of Base DiT's 252 block linears (~5 GB) |
 | `moss-te-int8` | MOSS default TE | Qwen3.5-9B INT8 W8A8 (~9.2 GB; all 32 layers fit on 16 GB) |
 | `moss-te-fp8` | MOSS optional TE | Qwen3.5-9B float8_e4m3fn (~9.2 GB; also works in ComfyUI) |
+| `moss-te-bf16` | MOSS optional TE | Qwen3.5-9B bf16 reference shards (~16.8 GB; fetched on demand for `text_encoder=bf16`) |
 | `tagger` | Curation | `anima-tagger` checkpoint and `pixai-tagger-v1.0` backbone (gated if required) |
 | `masking` | Masking | `facebook/sam3` (gated; requires `hf auth login`) and `soft_prompt` |
 | `grouping` | REPA / grouping | `facebook/PE-Spatial-B16-512` (REPA feature cache & clustering) |
@@ -297,10 +299,12 @@ Built-in presets live in `configs/presets.toml` (Anima) and `gui/core/presets.py
 | Env Var | TOML Key | Default / Purpose |
 | :--- | :--- | :--- |
 | `ANIMA_HOME` | — | Repo root anchor for relative paths |
-| `ANIMA_DIT` | `pretrained_model_name_or_path` | `models/diffusion_models/anima-base-v1.0.safetensors` |
-| `ANIMA_TEXT_ENCODER` | `qwen3` | `models/text_encoders/qwen_3_06b_base.safetensors` |
-| `ANIMA_VAE` | `vae` | `models/vae/qwen_image_vae.safetensors` |
+| `ANIMA_DIT` | `pretrained_model_name_or_path` | `models/diffusion_models/anima-base-v1.0.safetensors` (also read by `inference.py` / `make test`) |
+| `ANIMA_TEXT_ENCODER` | `qwen3` | `models/text_encoders/qwen_3_06b_base.safetensors` (also read by `inference.py` / `make test`) |
+| `ANIMA_VAE` | `vae` | `models/vae/qwen_image_vae.safetensors` (also read by `inference.py` / `make test`) |
 | `ANIMA_VOCAB_PACK` | `vocab_pack` | `models/vocab_packs/anima_cjk_vocab_pack_jp_v2` (stem prefix) |
+| `ANIMA_MOSS_MODEL_DIR` | form `model_dir` | `models/moss_image/` (MOSS Diffusers model folder) |
+| `ANIMA_MOSS_DIT` / `ANIMA_MOSS_TE` / `ANIMA_MOSS_VAE` | form `dit` / `te_file` / `vae` | Reuse single-file ComfyUI MOSS weights (int8 DiT, int8/bf16 TE, FLUX.2 VAE) |
 | `ANIMA_QWEN21_MODEL_DIR` | form `model_dir` | `models/qwen_image_2.1/` (priority: `model_dir > ENV > default`) |
 | `HF` | — | Hugging Face token (or run `hf auth login`) |
 

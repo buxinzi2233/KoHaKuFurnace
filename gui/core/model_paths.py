@@ -188,6 +188,8 @@ def apply_moss_custom_paths(values: dict) -> dict:
             result["model_dir"] = str(models.directory / DL.MOSS_DIR)
     precision = values.get("text_encoder") or "int8"
     for key, name in (("te_file", f"moss_te_{precision}"), ("int8_file", "moss_dit_int8")):
+        if name == "moss_dit_int8" and result.get("dit"):
+            continue
         if name in assets and not result.get(key):
             dest = models.resolve(assets[name])
             if dest.is_custom:

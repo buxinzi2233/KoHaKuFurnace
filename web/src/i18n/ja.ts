@@ -936,6 +936,7 @@ export default {
   'field.lr_warmup_steps': '学習率のウォームアップステップ数',
   'field.manga': 'カラー漫画のページ数',
   'field.manga_holdout': '検証用漫画ページ数',
+  'field.decoder_loss_weight': 'デコーダー特徴損失の重み',
   'field.masked_loss': 'マスク付き損失',
   'field.max_grad_norm': '勾配ノルムの上限',
   'field.max_steps': '最大ステップ数',

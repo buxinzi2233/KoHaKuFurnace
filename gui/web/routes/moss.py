@@ -15,13 +15,11 @@ from gui.core.paths import ROOT, get_setting, set_setting
 from gui.core.submit import clean_snapshot
 from gui.jobs import daemon as gui_daemon
 from gui.moss import plans as moss_plans
-from gui.web.routes._line_helpers import (
-    build_size_preview as _build_size_preview,
-    coerce_for_cls as _coerce_for_cls,
-    list_test_runs as _list_test_runs,
-    moss_target_size as _moss_target_size,
-    request_schema as _request_schema,
-)
+from gui.web.routes._line_helpers import build_size_preview as _build_size_preview
+from gui.web.routes._line_helpers import coerce_for_cls as _coerce_for_cls
+from gui.web.routes._line_helpers import list_test_runs as _list_test_runs
+from gui.web.routes._line_helpers import moss_target_size as _moss_target_size
+from gui.web.routes._line_helpers import request_schema as _request_schema
 from gui.web.routes.daemon import extract_job_id, schedule
 from library.env import resolve_under_home
 from library.moss import requests as mr
@@ -154,10 +152,19 @@ async def _submit_t2i(body: dict) -> web.Response:
     if action in ("train", "chain"):
         treq = _coerce_for_cls(mr.TrainRequest, train_vals)
         if await asyncio.to_thread(moss_plans.teacher_cache_needed, train_vals, cache_vals):
+            cached_te, cached_te_file = await asyncio.to_thread(
+                ms.cache_text_encoder, resolve_under_home(treq.cache)
+            )
+            explicit_te = str(cache_vals.get("text_encoder") or "")
+            explicit_te_file = str(cache_vals.get("te_file") or "")
+            te_name = explicit_te or cached_te
+            te_file = explicit_te_file or (
+                "" if explicit_te and explicit_te != cached_te else cached_te_file
+            )
             dreq = mr.DistillCacheRequest(
                 cache=treq.cache,
-                text_encoder=str(cache_vals.get("text_encoder") or mr.CacheRequest().text_encoder),
-                te_file=cache_vals.get("te_file") or "",
+                text_encoder=te_name,
+                te_file=te_file,
                 model_dir=treq.model_dir,
             )
             jobs_to_submit.append(("moss-teacher-cache", dreq))

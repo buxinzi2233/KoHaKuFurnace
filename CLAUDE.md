@@ -25,7 +25,7 @@ name. **Check which line a file belongs to before applying an invariant** — An
 ```bash
 make sync                             # uv sync with the detected torch stack; Python 3.13, repo editable
 hf auth login
-make download-model ARGS=moss-base    # MOSS DiT + Qwen3.5-9B TE + FLUX.2 VAE + tokenizer (~27 GB)
+make download-model ARGS=moss-base    # MOSS DiT + FLUX.2 VAE + tokenizer (~10 GB); the int8 TE and DiT (~15 GB) come on first use
 make download-models                  # Anima first-run set (DiT, Qwen3-0.6B TE, VAE, PE, CJK vocab pack, tagger)
 ```
 
@@ -57,8 +57,8 @@ can fail on the torch index split. Weights are rows in the model catalog
   interactive render is the only exception.
 - **Search the tree with `rg`**, which honors the per-directory `.ignore` files (tokenizer tables,
   run outputs). A hook refuses a recursive `grep`; `rg --no-ignore <pattern> <subtree>`
-  searches a hidden tree on purpose, and a second hook refuses it over a whole checkout
-  (it walks `models/`, the dataset caches and run outputs).
+  searches a hidden tree on purpose. Where `RIPGREP_CONFIG_PATH` is set (local settings), images,
+  weights and archives stay out of every `rg`; `-g '*.png'` brings a kind back.
 - **Lint only the files you touched**: `ruff check --fix <files>` (a repo-wide F401
   autofix strips the re-exports `library/train_util.py` and `anima_lora/__init__.py`
   exist for). Run `ruff format <files>` only right before a commit — mid-task it reflows
@@ -174,7 +174,7 @@ routing axes: `lora-routing` skill).
   Train targets run through the daemon (attach by default); `--queue` detaches,
   `--inline` bypasses it; `ANIMA_ACCELERATE_LAUNCH=1` wraps in `accelerate launch`
   for multi-GPU (forces inline).
-- `make turbo` — DP-DMD distiller: bespoke loop under `scripts/distill_turbo/`, so
+- `make turbo` — DP-DMD distiller: bespoke loop under `library/anima/turbo/`, so
   `train.py` infra (compile cache, `--deterministic`, `print-config`) does not reach it.
   Ships on `int8 = "stream"` + `stream = "fp32"`.
   Output is a normal LoRA — infer with `--infer_steps 4 --cfg 1.0` (`make test TURBO=1`).
@@ -196,7 +196,7 @@ routing axes: `lora-routing` skill).
   (`library/anima/pixel_head.py`, catalog `anima_pixel_head`) instead of the VAE; trained at
   shift-3 Euler 20–50 steps and the 4-step turbo, warns elsewhere. `docs/anima/inference/pixel_head.md`.
 - `make merge ADAPTER_DIR=… [MULTIPLIER=0.8]` bakes a LoRA / T-LoRA into the DiT;
-  refuses Hydra-moe / postfix / prefix / register tokens / step-expert turbo heads unless `--allow-partial`.
+  refuses Hydra-moe / postfix / prefix / register tokens unless `--allow-partial`.
 - `--sigma_lowres` (σ-demoted training, opt-in): the research line is archived but the
   feature is live; needs the sibling latents the `vae` step emits (`sigma_demote`).
 
